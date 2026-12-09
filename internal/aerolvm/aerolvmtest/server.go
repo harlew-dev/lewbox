@@ -73,7 +73,7 @@ func New(t testing.TB) *Server {
 	t.Helper()
 	s := &Server{
 		t:            t,
-		version:      "v0.7.0",
+		version:      aerolvm.PinnedVersion,
 		clusterOn:    true,
 		ClusterID:    "01a00000-0000-7000-8000-000000000001",
 		tokenByVal:   make(map[string]aerolvm.Token),

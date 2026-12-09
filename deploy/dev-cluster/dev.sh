@@ -4,7 +4,11 @@ set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
-AEROLVM_VERSION="${AEROLVM_VERSION:-v0.7.0}"
+# The AerolVM release this checkout pins. AEROLVM_VERSION installs another
+# one; the e2e sets it from LEWBOX_DEV_AEROLVM_VERSION.
+PINNED_AEROLVM_VERSION="$(sed -n 's/^[[:space:]]*PinnedVersion = "\(v[^"]*\)"/\1/p' "$ROOT/internal/aerolvm/release.go")"
+[[ -n $PINNED_AEROLVM_VERSION ]] || { echo "no PinnedVersion in internal/aerolvm/release.go" >&2; exit 1; }
+AEROLVM_VERSION="${AEROLVM_VERSION:-$PINNED_AEROLVM_VERSION}"
 CACHE="$HERE/.cache/aerolvm"
 EMAIL="${LEWBOX_DEV_EMAIL:-admin@lewbox.dev}"
 PASSWORD="${LEWBOX_DEV_PASSWORD:-dev-password-123}"
@@ -125,7 +129,7 @@ login() {
 # were a value, which v0.7.1..v0.7.7 refuse; an IP-mode node has routing off
 # either way, so this avoids that upstream bug in the e2e. Domain-mode nodes
 # save true and are unaffected.
-install() { lb "$1" install --public-host "$(node_ip "$1")" --runtime "$RUNTIME" --yes -- --no-ingress-proxy-routing; }
+install() { lb "$1" install --aerolvm-version "$AEROLVM_VERSION" --public-host "$(node_ip "$1")" --runtime "$RUNTIME" --yes -- --no-ingress-proxy-routing; }
 
 # The whole flow from docs/clusters/start-a-cluster.md: node-1 starts a cluster,
 # the other nodes join it.
@@ -180,9 +184,11 @@ Usage: ./dev.sh <command>
   down                 stop everything and delete the dev cluster's volumes
   compose <args>       docker compose for this project (with the DNS override, if set)
 
-Environment: LEWBOX_DEV_DNS="1.1.1.1 8.8.8.8" sends the nodes' outside DNS
-lookups to those servers, for networks whose resolver fails on some names.
-LEWBOX_DEV_RUNTIME=firecracker is the same as --runtime firecracker.
+Environment: AEROLVM_VERSION=vX.Y.Z installs that release instead of the pin
+in internal/aerolvm/release.go. LEWBOX_DEV_DNS="1.1.1.1 8.8.8.8" sends the
+nodes' outside DNS lookups to those servers, for networks whose resolver fails
+on some names. LEWBOX_DEV_RUNTIME=firecracker is the same as --runtime
+firecracker.
 
   e2e [--keep] [--runtime docker|firecracker]
                        up, cluster, check it, run sandboxes on it, down (see e2e.sh)

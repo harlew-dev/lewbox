@@ -315,7 +315,7 @@ func writeRelease(t *testing.T, version, aerolvmVersion string, binary []byte) s
 }
 
 func TestInstallDryRun(t *testing.T) {
-	from := writeMirror(t, "v0.7.0", testScript)
+	from := writeMirror(t, machine.PinnedVersion, testScript)
 	h := newHarness(t, "http://127.0.0.1:1")
 
 	cases := []struct {
@@ -327,15 +327,15 @@ func TestInstallDryRun(t *testing.T) {
 	}{
 		{
 			name: "local",
-			args: []string{"install", "--dry-run", "--from", from, "--name", "node-1", "--aerolvm-version", "v0.7.0"},
-			want: []string{"--version v0.7.0", "--node-name node-1", "--local"},
+			args: []string{"install", "--dry-run", "--from", from, "--name", "node-1", "--aerolvm-version", machine.PinnedVersion},
+			want: []string{"--version " + machine.PinnedVersion, "--node-name node-1", "--local"},
 			mode: machine.ModeLocal,
 		},
 		{
 			name: "public host",
 			args: []string{"install", "--dry-run", "--from", from, "--name", "node-1", "--public-host", "10.0.0.7"},
 			want: []string{
-				"--version v0.7.0", "--pat-scope host", "--node-name node-1",
+				"--version " + machine.PinnedVersion, "--pat-scope host", "--node-name node-1",
 				"--public-host 10.0.0.7", "--no-start",
 			},
 			mode: machine.ModePublicHost,
@@ -377,7 +377,7 @@ func TestInstallDryRun(t *testing.T) {
 			if err := json.Unmarshal([]byte(out), &got); err != nil {
 				t.Fatal(err)
 			}
-			if got.Mode != tc.mode || got.Started || got.AerolVMVersion != "v0.7.0" {
+			if got.Mode != tc.mode || got.Started || got.AerolVMVersion != machine.PinnedVersion {
 				t.Errorf("output = %+v", got)
 			}
 			for _, want := range tc.want {
@@ -420,10 +420,10 @@ func TestInstallDNSProfile(t *testing.T) {
 	fake.AdminToken = h.pat
 	fake.SetMembers([]aerolvm.Member{{
 		NodeID: "node-1", NodeName: "node-1", APIURL: fake.URL(), Alive: true,
-		PublicHost: "203.0.113.10", Role: "mixed", Version: "v0.7.0",
+		PublicHost: "203.0.113.10", Role: "mixed", Version: machine.PinnedVersion,
 		Capacity: aerolvm.Capacity{SupportedRuntimes: []string{"docker"}},
 	}})
-	from := writeMirror(t, "v0.7.0", testScript)
+	from := writeMirror(t, machine.PinnedVersion, testScript)
 
 	out, errOut, code := e.cliWith(h, "", "install", "--from", from, "--name", "node-1",
 		"--domain", "eu.example.com", "--dns-profile", "cf-prod", "--yes")
@@ -534,7 +534,7 @@ func TestLocalPublicIP(t *testing.T) {
 
 func TestInstallDNSProfileRefusals(t *testing.T) {
 	e, cf := newProfileEnv(t)
-	from := writeMirror(t, "v0.7.0", testScript)
+	from := writeMirror(t, machine.PinnedVersion, testScript)
 	h := newHarness(t, "http://127.0.0.1:1")
 
 	out, errOut, code := e.cliWith(h, "", "install", "--dry-run", "--from", from,
@@ -585,7 +585,7 @@ func TestInstallDNSProfileRefusals(t *testing.T) {
 }
 
 func TestInstallRefusesBadChecksum(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "v0.7.0")
+	dir := filepath.Join(t.TempDir(), machine.PinnedVersion)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -606,7 +606,7 @@ func TestInstallRefusesBadChecksum(t *testing.T) {
 }
 
 func TestInstallRefusesRoot(t *testing.T) {
-	from := writeMirror(t, "v0.7.0", testScript)
+	from := writeMirror(t, machine.PinnedVersion, testScript)
 	h := newHarness(t, "http://127.0.0.1:1")
 	h.hd.euid = func() int { return 0 }
 	_, errOut, code := h.runCLI("", "install", "--dry-run", "--from", from, "--public-host", "10.0.0.7")
@@ -655,12 +655,12 @@ func TestNodeAddNewCluster(t *testing.T) {
 	fake.AdminToken = h.pat
 	fake.SetMembers([]aerolvm.Member{{
 		NodeID: "node-1", NodeName: "node-1", APIURL: fake.URL(), Alive: true,
-		Role: "mixed", Version: "v0.7.0", Capacity: aerolvm.Capacity{SupportedRuntimes: []string{"docker"}},
+		Role: "mixed", Version: machine.PinnedVersion, Capacity: aerolvm.Capacity{SupportedRuntimes: []string{"docker"}},
 	}})
-	from := writeMirror(t, "v0.7.0", testScript)
+	from := writeMirror(t, machine.PinnedVersion, testScript)
 	saveState(t, machine.State{
 		Name: "node-1", Mode: machine.ModePublicHost, PublicHost: "10.0.0.7",
-		Runtime: "docker", AerolVMVersion: "v0.7.0", From: from,
+		Runtime: "docker", AerolVMVersion: machine.PinnedVersion, From: from,
 	})
 
 	out, errOut, code := e.cliWith(h, "", "node", "add", "node-1", "--new-cluster", "lab",
@@ -684,7 +684,7 @@ func TestNodeAddNewCluster(t *testing.T) {
 		t.Fatal("no commands ran")
 	}
 	init := displays[0]
-	for _, want := range []string{"bash", "--version v0.7.0", "--pat-scope host", "init --role mixed --node-id node-1 --advertise 10.0.0.7"} {
+	for _, want := range []string{"bash", "--version " + machine.PinnedVersion, "--pat-scope host", "init --role mixed --node-id node-1 --advertise 10.0.0.7"} {
 		if !strings.Contains(init, want) {
 			t.Errorf("init command does not contain %q: %s", want, init)
 		}
@@ -759,12 +759,12 @@ func TestNodeAddNewClusterAdvanced(t *testing.T) {
 	fake.AdminToken = h.pat
 	fake.SetMembers([]aerolvm.Member{{
 		NodeID: "node-1", NodeName: "node-1", APIURL: fake.URL(), Alive: true,
-		Role: "mixed", Version: "v0.7.0", Capacity: aerolvm.Capacity{SupportedRuntimes: []string{"firecracker"}},
+		Role: "mixed", Version: machine.PinnedVersion, Capacity: aerolvm.Capacity{SupportedRuntimes: []string{"firecracker"}},
 	}})
-	from := writeMirror(t, "v0.7.0", testScript)
+	from := writeMirror(t, machine.PinnedVersion, testScript)
 	saveState(t, machine.State{
 		Name: "node-1", Mode: machine.ModePublicHost, PublicHost: "10.0.0.7",
-		Runtime: "firecracker", AerolVMVersion: "v0.7.0", From: from,
+		Runtime: "firecracker", AerolVMVersion: machine.PinnedVersion, From: from,
 	})
 
 	out, errOut, code := e.cliWith(h, "", "node", "add", "node-1", "--new-cluster", "lab",
@@ -870,12 +870,12 @@ func TestNodeAddNewClusterIsIdempotent(t *testing.T) {
 	fake.AdminToken = h.pat
 	fake.SetMembers([]aerolvm.Member{{
 		NodeID: "node-1", NodeName: "node-1", APIURL: fake.URL(), Alive: true,
-		Role: "mixed", Version: "v0.7.0", Capacity: aerolvm.Capacity{SupportedRuntimes: []string{"docker"}},
+		Role: "mixed", Version: machine.PinnedVersion, Capacity: aerolvm.Capacity{SupportedRuntimes: []string{"docker"}},
 	}})
-	from := writeMirror(t, "v0.7.0", testScript)
+	from := writeMirror(t, machine.PinnedVersion, testScript)
 	saveState(t, machine.State{
 		Name: "node-1", Mode: machine.ModePublicHost, PublicHost: "10.0.0.7",
-		Runtime: "docker", AerolVMVersion: "v0.7.0", From: from,
+		Runtime: "docker", AerolVMVersion: machine.PinnedVersion, From: from,
 	})
 
 	args := []string{"node", "add", "node-1", "--new-cluster", "lab", "--admin-url", fake.URL(), "--endpoint-url", fake.URL()}
@@ -913,7 +913,7 @@ func TestNodeAddJoin(t *testing.T) {
 	fake.AdminToken = clusterToken
 	seed := aerolvm.Member{
 		NodeID: "seed", NodeName: "seed", APIURL: fake.URL(), Alive: true,
-		Role: "mixed", Version: "v0.7.0", Capacity: aerolvm.Capacity{SupportedRuntimes: []string{"docker"}},
+		Role: "mixed", Version: machine.PinnedVersion, Capacity: aerolvm.Capacity{SupportedRuntimes: []string{"docker"}},
 	}
 	fake.SetMembers([]aerolvm.Member{seed})
 
@@ -927,15 +927,15 @@ func TestNodeAddJoin(t *testing.T) {
 		if cmd.Name == "bash" && strings.Contains(strings.Join(cmd.Args, " "), " join ") {
 			fake.SetMembers([]aerolvm.Member{seed, {
 				NodeID: "node-2", NodeName: "node-2", APIURL: fake.URL(), Alive: true,
-				Role: "mixed", Version: "v0.7.0", Capacity: aerolvm.Capacity{SupportedRuntimes: []string{"docker"}},
+				Role: "mixed", Version: machine.PinnedVersion, Capacity: aerolvm.Capacity{SupportedRuntimes: []string{"docker"}},
 			}})
 		}
 		return h.run(ctx, cmd)
 	}
-	from := writeMirror(t, "v0.7.0", testScript)
+	from := writeMirror(t, machine.PinnedVersion, testScript)
 	saveState(t, machine.State{
 		Name: "node-2", Mode: machine.ModePublicHost, PublicHost: "10.0.0.8",
-		Runtime: "docker", AerolVMVersion: "v0.7.0", From: from,
+		Runtime: "docker", AerolVMVersion: machine.PinnedVersion, From: from,
 	})
 
 	t.Setenv("LEWBOX_TOKEN", e.token)
@@ -950,7 +950,7 @@ func TestNodeAddJoin(t *testing.T) {
 	if node.Name != "node-2" || node.Cluster != "lab" {
 		t.Errorf("node = %+v", node)
 	}
-	if state := loadState(t); state.Cluster != "lab" || state.AerolVMVersion != "v0.7.0" {
+	if state := loadState(t); state.Cluster != "lab" || state.AerolVMVersion != machine.PinnedVersion {
 		t.Errorf("state = %+v", state)
 	}
 
@@ -983,8 +983,8 @@ func TestNodeAddJoinAlreadyMember(t *testing.T) {
 	const clusterToken = "avm_cluster_token"
 	fake.AdminToken = clusterToken
 	fake.SetMembers([]aerolvm.Member{
-		{NodeID: "seed", NodeName: "seed", APIURL: fake.URL(), Alive: true, Role: "mixed", Version: "v0.7.0", Capacity: aerolvm.Capacity{SupportedRuntimes: []string{"docker"}}},
-		{NodeID: "node-2", NodeName: "node-2", APIURL: fake.URL(), Alive: true, Role: "mixed", Version: "v0.7.0", Capacity: aerolvm.Capacity{SupportedRuntimes: []string{"docker"}}},
+		{NodeID: "seed", NodeName: "seed", APIURL: fake.URL(), Alive: true, Role: "mixed", Version: machine.PinnedVersion, Capacity: aerolvm.Capacity{SupportedRuntimes: []string{"docker"}}},
+		{NodeID: "node-2", NodeName: "node-2", APIURL: fake.URL(), Alive: true, Role: "mixed", Version: machine.PinnedVersion, Capacity: aerolvm.Capacity{SupportedRuntimes: []string{"docker"}}},
 	})
 	if _, errOut, code := e.cliIn(clusterToken+"\n", "cluster", "add", "lab",
 		"--admin-url", fake.URL(), "--endpoint-url", fake.URL(), "--admin-token-stdin"); code != 0 {
@@ -993,7 +993,7 @@ func TestNodeAddJoinAlreadyMember(t *testing.T) {
 	h := newHarness(t, fake.URL())
 	saveState(t, machine.State{
 		Name: "node-2", Mode: machine.ModePublicHost, PublicHost: "10.0.0.8",
-		Runtime: "docker", AerolVMVersion: "v0.7.0", Cluster: "lab",
+		Runtime: "docker", AerolVMVersion: machine.PinnedVersion, Cluster: "lab",
 	})
 
 	out, errOut, code := e.cliWith(h, "", "node", "add", "node-2", "--cluster", "lab")
@@ -1041,7 +1041,7 @@ func TestJoinRefusals(t *testing.T) {
 			}
 			fake.SetMembers([]aerolvm.Member{{
 				NodeID: "seed", NodeName: "seed", APIURL: fake.URL(), Alive: true,
-				Role: "mixed", Version: "v0.7.0", Capacity: aerolvm.Capacity{SupportedRuntimes: []string{capacity}},
+				Role: "mixed", Version: machine.PinnedVersion, Capacity: aerolvm.Capacity{SupportedRuntimes: []string{capacity}},
 			}})
 			if _, errOut, code := e.cliIn(clusterToken+"\n", "cluster", "add", "lab",
 				"--admin-url", fake.URL(), "--endpoint-url", fake.URL(),
@@ -1052,7 +1052,7 @@ func TestJoinRefusals(t *testing.T) {
 			h.probeErr = tc.probeErr
 			saveState(t, machine.State{
 				Name: "node-2", Mode: tc.mode, PublicHost: "10.0.0.8",
-				Runtime: tc.runtime, AerolVMVersion: "v0.7.0",
+				Runtime: tc.runtime, AerolVMVersion: machine.PinnedVersion,
 			})
 			_, errOut, code := e.cliWith(h, "", "node", "add", "node-2", "--cluster", "lab")
 			if code != 1 || !strings.Contains(errOut, tc.want) {
@@ -1167,8 +1167,8 @@ func TestUpdateAerolVMOnlyRefusesMultiNodeCluster(t *testing.T) {
 	const clusterToken = "avm_cluster_token"
 	fake.AdminToken = clusterToken
 	fake.SetMembers([]aerolvm.Member{
-		{NodeID: "node-1", NodeName: "node-1", APIURL: fake.URL(), Alive: true, Role: "mixed", Version: "v0.7.0", Capacity: aerolvm.Capacity{SupportedRuntimes: []string{"docker"}}},
-		{NodeID: "node-2", NodeName: "node-2", APIURL: fake.URL(), Alive: true, Role: "mixed", Version: "v0.7.0", Capacity: aerolvm.Capacity{SupportedRuntimes: []string{"docker"}}},
+		{NodeID: "node-1", NodeName: "node-1", APIURL: fake.URL(), Alive: true, Role: "mixed", Version: machine.PinnedVersion, Capacity: aerolvm.Capacity{SupportedRuntimes: []string{"docker"}}},
+		{NodeID: "node-2", NodeName: "node-2", APIURL: fake.URL(), Alive: true, Role: "mixed", Version: machine.PinnedVersion, Capacity: aerolvm.Capacity{SupportedRuntimes: []string{"docker"}}},
 	})
 	if _, errOut, code := e.cliIn(clusterToken+"\n", "cluster", "add", "lab",
 		"--admin-url", fake.URL(), "--endpoint-url", fake.URL(), "--admin-token-stdin"); code != 0 {
@@ -1308,7 +1308,7 @@ func storageEnv(t *testing.T, e *env, fake *aerolvmtest.Server) string {
 	fake.AdminToken = "avm_cluster_token"
 	fake.SetMembers([]aerolvm.Member{{
 		NodeID: "node-1", NodeName: "node-1", APIURL: fake.URL(), Alive: true,
-		Role: "mixed", Version: "v0.7.0", Capacity: aerolvm.Capacity{SupportedRuntimes: []string{"docker"}},
+		Role: "mixed", Version: machine.PinnedVersion, Capacity: aerolvm.Capacity{SupportedRuntimes: []string{"docker"}},
 	}})
 	out, errOut, code := e.cliIn(fake.AdminToken+"\n", "cluster", "add", "lab",
 		"--admin-url", fake.URL(), "--endpoint-url", fake.URL(), "--admin-token-stdin")
@@ -1334,7 +1334,7 @@ func TestNodeConfigureTakesRuntimeFromTheCluster(t *testing.T) {
 	fake.AdminToken = "avm_cluster_token"
 	fake.SetMembers([]aerolvm.Member{{
 		NodeID: "node-1", NodeName: "node-1", APIURL: fake.URL(), Alive: true,
-		Role: "mixed", Version: "v0.7.0", Capacity: aerolvm.Capacity{SupportedRuntimes: []string{"firecracker"}},
+		Role: "mixed", Version: machine.PinnedVersion, Capacity: aerolvm.Capacity{SupportedRuntimes: []string{"firecracker"}},
 	}})
 	if _, errOut, code := e.cliIn(fake.AdminToken+"\n", "cluster", "add", "lab",
 		"--admin-url", fake.URL(), "--endpoint-url", fake.URL(),
@@ -1345,7 +1345,7 @@ func TestNodeConfigureTakesRuntimeFromTheCluster(t *testing.T) {
 	h.pat = fake.AdminToken
 	saveState(t, machine.State{
 		Name: "node-1", Mode: machine.ModePublicHost, PublicHost: "10.0.0.7",
-		Runtime: "docker", AerolVMVersion: "v0.7.0", Cluster: "lab",
+		Runtime: "docker", AerolVMVersion: machine.PinnedVersion, Cluster: "lab",
 	})
 
 	if _, errOut, code := e.cliWith(h, "", "node", "configure"); code != 0 {
@@ -1367,13 +1367,13 @@ func TestNodeConfigureStorage(t *testing.T) {
 	e := newEnv(t)
 	fake := aerolvmtest.New(t)
 	clusterID := storageEnv(t, e, fake)
-	from := writeMirror(t, "v0.7.0", testScript)
+	from := writeMirror(t, machine.PinnedVersion, testScript)
 	writeRegistryMirror(t, from)
 	h := newHarness(t, fake.URL())
 	h.pat = fake.AdminToken
 	saveState(t, machine.State{
 		Name: "node-1", Mode: machine.ModePublicHost, PublicHost: "10.0.0.7",
-		Runtime: "docker", AerolVMVersion: "v0.7.0", Cluster: "lab", From: from,
+		Runtime: "docker", AerolVMVersion: machine.PinnedVersion, Cluster: "lab", From: from,
 	})
 
 	out, errOut, code := e.cliWith(h, "", "node", "configure")
@@ -1457,13 +1457,13 @@ func TestNodeConfigureArchiveRetention(t *testing.T) {
 	e := newEnv(t)
 	fake := aerolvmtest.New(t)
 	storageEnv(t, e, fake)
-	from := writeMirror(t, "v0.7.0", testScript)
+	from := writeMirror(t, machine.PinnedVersion, testScript)
 	writeRegistryMirror(t, from)
 	h := newHarness(t, fake.URL())
 	h.pat = fake.AdminToken
 	saveState(t, machine.State{
 		Name: "node-1", Mode: machine.ModePublicHost, PublicHost: "10.0.0.7",
-		Runtime: "docker", AerolVMVersion: "v0.7.0", Cluster: "lab", From: from,
+		Runtime: "docker", AerolVMVersion: machine.PinnedVersion, Cluster: "lab", From: from,
 	})
 	if _, errOut, code := e.cliWith(h, "", "node", "configure"); code != 0 {
 		t.Fatalf("node configure: exit %d: %s", code, errOut)
@@ -1553,10 +1553,10 @@ func TestNodeConfigureAdvancedSettings(t *testing.T) {
 	e := newEnv(t)
 	fake := aerolvmtest.New(t)
 	fake.AdminToken = "avm_advanced_token"
-	fake.SetVersion("v0.7.0")
+	fake.SetVersion(machine.PinnedVersion)
 	fake.SetMembers([]aerolvm.Member{{
 		NodeID: "node-1", NodeName: "node-1", APIURL: fake.URL(), Alive: true,
-		Role: "mixed", Version: "v0.7.0", Capacity: aerolvm.Capacity{SupportedRuntimes: []string{"firecracker"}},
+		Role: "mixed", Version: machine.PinnedVersion, Capacity: aerolvm.Capacity{SupportedRuntimes: []string{"firecracker"}},
 	}})
 	if _, errOut, code := e.cliIn(fake.AdminToken+"\n", "cluster", "add", "lab",
 		"--admin-url", fake.URL(), "--endpoint-url", fake.URL(),
@@ -1574,7 +1574,7 @@ func TestNodeConfigureAdvancedSettings(t *testing.T) {
 	h.pat = fake.AdminToken
 	saveState(t, machine.State{
 		Name: "node-1", Mode: machine.ModePublicHost, PublicHost: "10.0.0.7",
-		Runtime: "docker", AerolVMVersion: "v0.7.0", Cluster: "lab",
+		Runtime: "docker", AerolVMVersion: machine.PinnedVersion, Cluster: "lab",
 	})
 	if _, errOut, code := e.cliWith(h, "", "node", "configure"); code != 0 {
 		t.Fatalf("node configure: exit %d: %s", code, errOut)
@@ -1629,13 +1629,13 @@ func TestNodeConfigureRemovesStorage(t *testing.T) {
 	e := newEnv(t)
 	fake := aerolvmtest.New(t)
 	storageEnv(t, e, fake)
-	from := writeMirror(t, "v0.7.0", testScript)
+	from := writeMirror(t, machine.PinnedVersion, testScript)
 	writeRegistryMirror(t, from)
 	h := newHarness(t, fake.URL())
 	h.pat = fake.AdminToken
 	saveState(t, machine.State{
 		Name: "node-1", Mode: machine.ModePublicHost, PublicHost: "10.0.0.7",
-		Runtime: "docker", AerolVMVersion: "v0.7.0", Cluster: "lab", From: from,
+		Runtime: "docker", AerolVMVersion: machine.PinnedVersion, Cluster: "lab", From: from,
 	})
 
 	if _, errOut, code := e.cliWith(h, "", "node", "configure"); code != 0 {
@@ -1683,7 +1683,7 @@ func TestUpdateAerolVMKeepsSnapshotPush(t *testing.T) {
 	h.pat = fake.AdminToken
 	saveState(t, machine.State{
 		Name: "node-1", Mode: machine.ModePublicHost, PublicHost: "10.0.0.7",
-		Runtime: "docker", AerolVMVersion: "v0.7.0", Cluster: "lab", From: from,
+		Runtime: "docker", AerolVMVersion: machine.PinnedVersion, Cluster: "lab", From: from,
 	})
 	if _, errOut, code := e.cliWith(h, "", "update", "--aerolvm-only", "--aerolvm-version", "v0.7.1", "--yes"); code != 0 {
 		t.Fatalf("update: exit %d: %s", code, errOut)
@@ -1707,7 +1707,7 @@ func TestNodeConfigureDNSVersion(t *testing.T) {
 	fake.AdminToken = "avm_cluster_token"
 	fake.SetMembers([]aerolvm.Member{{
 		NodeID: "node-1", NodeName: "node-1", APIURL: fake.URL(), Alive: true,
-		Role: "mixed", Version: "v0.7.0", Capacity: aerolvm.Capacity{SupportedRuntimes: []string{"docker"}},
+		Role: "mixed", Version: machine.PinnedVersion, Capacity: aerolvm.Capacity{SupportedRuntimes: []string{"docker"}},
 	}})
 	if _, errOut, code := e.cliIn(fake.AdminToken+"\n", "cluster", "add", "lab",
 		"--admin-url", fake.URL(), "--endpoint-url", fake.URL(), "--admin-token-stdin"); code != 0 {
@@ -1721,13 +1721,13 @@ func TestNodeConfigureDNSVersion(t *testing.T) {
 		t.Fatalf("dns-profile update: exit %d: %s", code, errOut)
 	}
 
-	from := writeMirror(t, "v0.7.0", testScript)
+	from := writeMirror(t, machine.PinnedVersion, testScript)
 	h := newHarness(t, fake.URL())
 	h.pat = fake.AdminToken
 	saveState(t, machine.State{
 		Name: "node-1", Mode: machine.ModeDomain, Domain: "eu.example.com",
 		DNSProfile: "cf-prod", DNSProfileVersion: 1,
-		Runtime: "docker", AerolVMVersion: "v0.7.0", Cluster: "lab", From: from,
+		Runtime: "docker", AerolVMVersion: machine.PinnedVersion, Cluster: "lab", From: from,
 	})
 
 	out, errOut, code := e.cliWith(h, "", "node", "configure")
@@ -1750,7 +1750,7 @@ func TestNodeConfigureDNSVersion(t *testing.T) {
 			t.Errorf("configure passed a word to the installer: %s", line)
 		}
 	}
-	for _, want := range []string{"--version v0.7.0", "--dns-provider cloudflare", "--dns-api-token ******"} {
+	for _, want := range []string{"--version " + machine.PinnedVersion, "--dns-provider cloudflare", "--dns-api-token ******"} {
 		if !strings.Contains(installer, want) {
 			t.Errorf("installer command is missing %q: %s", want, installer)
 		}

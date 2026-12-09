@@ -110,7 +110,7 @@ func TestClientMethods(t *testing.T) {
 	client := aerolvm.New(fake.URL(), adminToken, aerolvm.WithRetry(0))
 
 	health, err := client.Health(ctx)
-	if err != nil || health.Version != "v0.7.0" || health.ClusterNodes != 2 {
+	if err != nil || health.Version != aerolvm.PinnedVersion || health.ClusterNodes != 2 {
 		t.Fatalf("Health = %+v, %v", health, err)
 	}
 	who, err := client.WhoAmI(ctx)

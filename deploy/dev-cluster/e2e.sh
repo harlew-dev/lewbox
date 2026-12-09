@@ -32,18 +32,47 @@ compose() { "$HERE/dev.sh" compose "$@"; }
 lb() { local n="$1"; shift; compose exec -T -u lewbox "$n" lewbox "$@"; }
 API="http://127.0.0.1:${LEWBOX_DEV_PORT:-8080}"
 CLUSTER="${LEWBOX_DEV_CLUSTER:-lab}"
-# The release the rolling-upgrade step moves to; it must be a published v0.7.x
-# newer than the cluster's v0.7.0 (nodes download it from SB_RELEASE_URL).
-UPGRADE_VERSION="${LEWBOX_DEV_UPGRADE_VERSION:-v0.7.1}"
 STEP=0
 pass() { printf '\033[32mPASS\033[0m %s\n' "$*"; }
 fail() { printf '\033[31mFAIL\033[0m %s\n' "$*"; exit 1; }
+skip() { printf '\033[33mSKIP\033[0m %s\n' "$*"; }
 step() { STEP=$((STEP + 1)); printf '\n\033[1m[%d] %s\033[0m\n' "$STEP" "$*"; }
 cleanup() { $KEEP || { echo; echo "tearing down (use --keep to leave it running)"; dev down >/dev/null 2>&1 || true; }; }
 trap cleanup EXIT
 
 # expect <description> <jq filter that must be true> <json>
 expect() { if jq -e "$2" >/dev/null <<<"$3"; then pass "$1"; else echo "$3" | jq . >&2 || echo "$3" >&2; fail "$1"; fi; }
+
+# The pin in the checkout, and the release the dev cluster is installed at.
+# LEWBOX_DEV_AEROLVM_VERSION installs an older pin, so the rolling-upgrade step
+# exercises the path the update script (and operators) take.
+PINNED_AEROLVM_VERSION="$(sed -n 's/^[[:space:]]*PinnedVersion = "\(v[^"]*\)"/\1/p' "$HERE/../../internal/aerolvm/release.go")"
+[[ -n $PINNED_AEROLVM_VERSION ]] || { echo "no PinnedVersion in internal/aerolvm/release.go" >&2; exit 1; }
+INSTALLED_VERSION="${LEWBOX_DEV_AEROLVM_VERSION:-$PINNED_AEROLVM_VERSION}"
+[[ $INSTALLED_VERSION =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "LEWBOX_DEV_AEROLVM_VERSION must be a release tag such as v0.7.7, not \"$INSTALLED_VERSION\"" >&2; exit 2; }
+export AEROLVM_VERSION="$INSTALLED_VERSION"
+
+# The rolling-upgrade target: LEWBOX_DEV_UPGRADE_VERSION, or the newest
+# published non-prerelease release newer than the installed one. With none,
+# the rolling-upgrade step prints SKIP and the run continues.
+newer() { [[ $1 != "$2" && $(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -n1) == "$1" ]]; }
+newest_published() {
+	curl -fsSL --max-time 30 "https://api.github.com/repos/aerol-ai/microvm/releases?per_page=100" |
+		jq -r '.[] | select(.draft == false and .prerelease == false) | .tag_name' |
+		grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n1
+}
+UPGRADE_VERSION=""
+if [[ -n ${LEWBOX_DEV_UPGRADE_VERSION:-} ]]; then
+	target="$LEWBOX_DEV_UPGRADE_VERSION"
+	[[ $target =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "LEWBOX_DEV_UPGRADE_VERSION must be a release tag such as v0.7.7, not \"$target\"" >&2; exit 2; }
+	newer "$target" "$INSTALLED_VERSION" && UPGRADE_VERSION="$target"
+else
+	if newest="$(newest_published 2>/dev/null)"; then
+		newer "$newest" "$INSTALLED_VERSION" && UPGRADE_VERSION="$newest"
+	else
+		echo "warning: could not read AerolVM's releases from GitHub; the rolling-upgrade step will skip" >&2
+	fi
+fi
 
 # --- bring it up -----------------------------------------------------------
 if ! $REUSE; then
@@ -71,7 +100,7 @@ expect "status ready" '.status == "ready"' "$c"
 expect "2 nodes" '.nodes == 2' "$c"
 expect "both alive" '[.node_list[] | select(.alive)] | length == 2' "$c"
 expect "every check passed" '[.checks[] | select(.ok | not)] | length == 0' "$c"
-expect "runtime $RUNTIME, AerolVM v0.7.0" ".runtime == \"$RUNTIME\" and .version == \"v0.7.0\"" "$c"
+expect "runtime $RUNTIME, AerolVM $INSTALLED_VERSION" ".runtime == \"$RUNTIME\" and .version == \"$INSTALLED_VERSION\"" "$c"
 
 step "node-2 sees the same cluster (it joined with --cluster node-1, a node name)"
 r=$(lb node-2 node list --cluster "$CLUSTER" --json)
@@ -232,6 +261,9 @@ for i in $(seq 60); do c=$(lb node-1 cluster check "$CLUSTER" --json 2>/dev/null
 expect "ready again" '.status == "ready"' "$c"
 
 step "a rolling AerolVM upgrade keeps a running sandbox, Lewbox's files and identity, then rolls back"
+if [[ -z $UPGRADE_VERSION ]]; then
+	skip "no published AerolVM release newer than $INSTALLED_VERSION"
+else
 # One sandbox stays running across both node restarts.
 s=$(curl -fsS -X POST -H "Authorization: Bearer $runner" -H 'Content-Type: application/json' \
 	http://127.0.0.1:21202/v1/sandboxes -d "{\"name\":\"e2e-upgrade\",\"image\":\"alpine:3.20\",\"runtime\":\"$RUNTIME\"}")
@@ -240,7 +272,8 @@ up_id=$(jq -r .id <<<"$s")
 
 # --check shows the plan and starts nothing.
 out=$(lb node-1 cluster upgrade "$CLUSTER" --version "$UPGRADE_VERSION" --check --json) || fail "cluster upgrade --check"
-expect "the plan is allowed and untested" '.allowed and (.tested | not) and .target_version == "'"$UPGRADE_VERSION"'"' "$out"
+if [[ $UPGRADE_VERSION == "$PINNED_AEROLVM_VERSION" ]]; then tested=true; else tested=false; fi
+expect "the plan is allowed and tested=$tested" ".allowed and .tested == $tested and .target_version == \"$UPGRADE_VERSION\"" "$out"
 expect "the plan has both nodes" '.nodes | length == 2' "$out"
 if lb node-1 cluster upgrade status "$CLUSTER" --json >/dev/null 2>&1; then fail "--check created a rollout"; else pass "--check changed nothing"; fi
 
@@ -295,7 +328,7 @@ out=$(lb node-1 cluster upgrade rollback "$CLUSTER" --yes --json) || fail "rollb
 expect "rollback was accepted" '.direction == "rollback"' "$out"
 wait_phase rolled_back || fail "the rollout did not reach rolled_back"
 c=$(lb node-1 cluster check "$CLUSTER" --json)
-expect "the cluster is back on v0.7.0" '.status == "ready" and .version == "v0.7.0"' "$c"
+expect "the cluster is back on $INSTALLED_VERSION" ".status == \"ready\" and .version == \"$INSTALLED_VERSION\"" "$c"
 curl -fsS -H "Authorization: Bearer $runner" "http://127.0.0.1:21202/v1/sandboxes/$up_id" | jq -e '.status == "started"' >/dev/null \
 	&& pass "sandbox survived the rollback" || fail "sandbox did not survive the rollback"
 # The rollback's install.sh derived "auto" again; pin it for the next upgrade.
@@ -309,12 +342,13 @@ expect "the second rollout started" '(.phase == "staging" or .phase == "running"
 lb node-1 cluster upgrade stop "$CLUSTER" --json >/dev/null || fail "cluster upgrade stop"
 wait_phase stopped || fail "the rollout did not reach stopped"
 pass "stop left the rollout stopped"
-# Restore v0.7.0 for the rest of the run (a stop may have restarted one node).
+# Restore $INSTALLED_VERSION for the rest of the run (a stop may have restarted one node).
 lb node-1 cluster upgrade rollback "$CLUSTER" --yes --json >/dev/null || fail "rollback after stop"
 wait_phase rolled_back || fail "the stopped rollout did not roll back"
 c=$(lb node-1 cluster check "$CLUSTER" --json)
-expect "cluster is ready on v0.7.0 after the stop test" '.status == "ready" and .version == "v0.7.0"' "$c"
+expect "cluster is ready on $INSTALLED_VERSION after the stop test" ".status == \"ready\" and .version == \"$INSTALLED_VERSION\"" "$c"
 curl -fsS -o /dev/null -X DELETE -H "Authorization: Bearer $runner" "http://127.0.0.1:21201/v1/sandboxes/$up_id" || true
+fi
 
 step "destructive commands want --yes"
 if lb node-1 node remove node-2 >/dev/null 2>&1; then fail "remove without --yes was allowed"; else pass "remove without --yes refused"; fi
@@ -357,7 +391,7 @@ done
 [[ $code == 201 ]] && pass "node-1 accepts writes after the removal" || fail "token write after the removal: HTTP $code"
 if lb node-1 node remove node-1 --yes >/dev/null 2>&1; then fail "removed the last node"; else pass "the last node can't be removed"; fi
 
-step "one machine (node-3): local-mode AerolVM v0.6.13 and an orchestrator, then update --aerolvm to v0.7.0"
+step "one machine (node-3): local-mode AerolVM v0.6.13 and an orchestrator, then update --aerolvm to $PINNED_AEROLVM_VERSION"
 # Started now, not with the others, so `dev.sh cluster` didn't join it to $CLUSTER.
 compose --profile three up -d --no-build node-3 >/dev/null 2>&1
 for i in $(seq 60); do compose exec -T node-3 systemctl is-system-running 2>/dev/null | grep -qE 'running|degraded' && break; sleep 1; done
@@ -374,16 +408,16 @@ for i in $(seq 20); do n3 'curl -fsS http://127.0.0.1:8080/v0/health' >/dev/null
 n3 'curl -fsS http://127.0.0.1:8080/v0/health' >/dev/null && pass "orchestrator on the same machine" || fail "lewbox serve on node-3"
 c=$(n3 "$L node add --json")
 expect "one-node cluster registered" '.slug == "node-3" and .nodes == 1 and .version == "v0.6.13"' "$c"
-# A Lewbox "release" whose release.json moves AerolVM to v0.7.0.
-n3 'rm -rf /tmp/rel && mkdir /tmp/rel && cp /usr/local/bin/lewbox /tmp/rel/lewbox_linux_amd64 &&
+# A Lewbox "release" whose release.json moves AerolVM to the pin.
+n3 "rm -rf /tmp/rel && mkdir /tmp/rel && cp /usr/local/bin/lewbox /tmp/rel/lewbox_linux_amd64 &&
     (cd /tmp/rel && sha256sum lewbox_linux_amd64 > checksums.txt) &&
-    echo "{\"version\":\"v0.0.1-e2e\",\"aerolvm_version\":\"v0.7.0\"}" > /tmp/rel/release.json'
+    echo '{\"version\":\"v0.0.1-e2e\",\"aerolvm_version\":\"$PINNED_AEROLVM_VERSION\"}' > /tmp/rel/release.json"
 out=$(n3 "$L update --aerolvm --release-from /tmp/rel --yes --json" 2>"$HERE/.cache/update-node-3.log") \
 	|| { tail -20 "$HERE/.cache/update-node-3.log"; fail "update --aerolvm"; }
 v=$(compose exec -T node-3 curl -fsS http://127.0.0.1:21212/health | jq -r .version)
-[[ $v == v0.7.0 ]] && pass "AerolVM is now v0.7.0" || fail "health says $v after update"
+[[ $v == "$PINNED_AEROLVM_VERSION" ]] && pass "AerolVM is now $PINNED_AEROLVM_VERSION" || fail "health says $v after update"
 c=$(n3 "$L cluster check node-3 --json")
-expect "Lewbox sees v0.7.0 and the cluster is ready" '.version == "v0.7.0" and .status == "ready"' "$c"
+expect "Lewbox sees $PINNED_AEROLVM_VERSION and the cluster is ready" ".version == \"$PINNED_AEROLVM_VERSION\" and .status == \"ready\"" "$c"
 compose exec -T node-3 test -f /etc/sandboxd/lewbox.env && pass "Lewbox settings survived the upgrade" || fail "lewbox.env gone after upgrade"
 
 echo

@@ -23,9 +23,11 @@ Each node container is a small "machine": Ubuntu 24.04 with systemd as PID 1 and
 
 ```bash
 cd deploy/dev-cluster
-./dev.sh up          # fetch AerolVM v0.7.0, build images, start everything (about 1 min)
+./dev.sh up          # fetch the pinned AerolVM release, build images, start everything (about 1 min)
 ./dev.sh cluster     # sign in on each node, install AerolVM on both, start "lab" on node-1, join node-2 (about 2 min)
 ```
+
+`AEROLVM_VERSION=vX.Y.Z` fetches and installs another release instead of the pin in `internal/aerolvm/release.go`.
 
 `./dev.sh cluster` runs the same commands you would type on each machine:
 
@@ -85,9 +87,11 @@ It prints the console URLs (`/` and `/admin`), both logins, and `SB_API_URL` / `
 - `node add` is safe to run again;
 - a stopped cluster is reported `unreachable`, then `ready` again;
 - `node remove` needs `--yes`, removes the node from AerolVM too, and refuses the last node;
-- `update --aerolvm` upgrades a single-machine setup (node-3: local mode, orchestrator on the same machine) from v0.6.13 to v0.7.0.
+- `update --aerolvm` upgrades a single-machine setup (node-3: local mode, orchestrator on the same machine) from v0.6.13 to the pinned release.
 
 `--keep` leaves the cluster running afterwards. `--reuse` runs the checks against a cluster that is already up. `--runtime firecracker` runs it all on Firecracker nodes.
+
+`LEWBOX_DEV_AEROLVM_VERSION` installs the cluster at another release than the pin (default: the pin). `LEWBOX_DEV_UPGRADE_VERSION` names the rolling-upgrade target; by default it is the newest published, non-prerelease AerolVM release newer than the installed one, read from GitHub. When there is none, the rolling-upgrade step prints `SKIP` and the run continues. `scripts/aerolvm-update.sh` uses both to run the upgrade path (`LEWBOX_DEV_AEROLVM_VERSION=<old pin> LEWBOX_DEV_UPGRADE_VERSION=<new pin>`).
 
 ## Firecracker
 

@@ -64,6 +64,7 @@ The skills are copied from [harrisonclewis/skills](https://github.com/harrisoncl
 | `deploy/dev-cluster/` | Docker test bed (systemd + Docker-in-Docker nodes) and `e2e.sh` |
 | `deploy/docker/` | Smoke test for the orchestrator image (repo-root `Dockerfile`, `compose.yaml`) |
 | `scripts/region-smoke.sh` | Live check of a region through a workspace's sandbox API key: lifecycle, exec, data persistence, snapshots, lifecycle timers, volumes, and each plan limit refusing with 429. Creates real sandboxes and deletes them, except a long-lived set kept with `--persist`; `--help` for options |
+| `scripts/aerolvm-update.sh` | Moves the AerolVM pin to a newer release and proves it: verified download, rewrite, E2B page, `make test`, then the dev-cluster e2e on the new pin and along the upgrade path. `--check` just asks whether a newer release exists; `--help` for flags |
 | `docs/` | Documentation books: `docs/consumer/` for customers, `docs/platform/` for operators (`docs/README.md` is the GitHub index). `docs/design/` holds design notes |
 
 ## Commands
@@ -79,6 +80,10 @@ make docker                 # the runtime image, lewbox:local, via Compose
 make docker-test            # the Go checks and web tests inside the image
 make e2e                    # build and smoke-test the container
 make e2e-web                # build bin/lewbox and run the Playwright smoke tests (needs `npx playwright install chromium` once)
+
+# Move the AerolVM pin and prove it with the suite (see RELEASING.md)
+scripts/aerolvm-update.sh --check    # is a newer release published? (exit 3 = yes)
+scripts/aerolvm-update.sh            # bump to latest; --help for flags
 
 # The same checks raw. `make test` runs all four plus the web checks.
 gofmt -l .                  # must print nothing
@@ -112,7 +117,7 @@ The four Go checks (or `make test`, which runs the tests under `-race` and adds 
 These came from running against real AerolVM. Don't regress them.
 
 - The CLI **refuses to run as root** (`LEWBOX_ALLOW_ROOT=1` overrides). Each privileged step is **one `sudo` command**, printed (masked) before it runs; `sudo -n` when stdin isn't a terminal.
-- **Never pipe a download into a shell.** Verify `install.sh` (pinned SHA-256 for v0.7.0 in `internal/machine/source.go`; otherwise the release's `checksums.txt`), write the verified bytes to the cache, and run **that copy**. A mirror (`--from`) is still held to the pinned hash.
+- **Never pipe a download into a shell.** Verify `install.sh` (pinned SHA-256 for the `PinnedVersion` release in `internal/machine/source.go`; otherwise the release's `checksums.txt`), write the verified bytes to the cache, and run **that copy**. A mirror (`--from`) is still held to the pinned hash.
 - **Mask secrets everywhere.** The installer prints `PAT token: …`; `machine.MaskLine` rewrites it. Join tokens and DNS tokens go in `Cmd.Secrets`. The PAT is only read (`machine.LocalPAT`, via `Output`) and never printed or stored.
 - **Lewbox's AerolVM settings go in Lewbox's own files**: `/etc/sandboxd/lewbox.env` and the drop-in `/etc/systemd/system/sandboxd.service.d/lewbox.conf`. Never edit the installer's `sandboxd.env`. Identity must be on **every** node, or that node answers 401.
 - **Version strings are untrusted** (one comes from a cluster's `/health`). Validate them with the release-tag regex before using them in a path, URL or shell line.

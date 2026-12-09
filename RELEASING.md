@@ -24,6 +24,22 @@ These are the checks AGENTS.md and CI require, plus the end-to-end runs a produc
 
 Run `make e2b-compat` when the AerolVM pin or the E2B SDK version changes, and commit the regenerated page with the release. `LEWBOX_VERSION=vX.Y make e2b-compat` names the table's release (the script defaults to `v0.6`). `make test` also fails when the newest table names a different AerolVM version than `internal/aerolvm/release.go`, so a pin bump cannot go out with a stale table. Every `❌` in the table is AerolVM's to fix; mention it in the release notes rather than changing Lewbox for it.
 
+## Moving the AerolVM pin
+
+Use `scripts/aerolvm-update.sh`; do not edit the pin by hand.
+
+```bash
+scripts/aerolvm-update.sh --check     # UPDATE AVAILABLE vA -> vB, exit 3, changes nothing
+scripts/aerolvm-update.sh             # latest release
+scripts/aerolvm-update.sh --version v0.7.7 --firecracker
+```
+
+It resolves the target (or takes `--version`), refuses a downgrade, and validates the tag before using it. It downloads the release's `checksums.txt`, `install.sh` and `release.json` over HTTPS, checks `install.sh` and `release.json` against their lines, and checks `release.json` names the tag; anything missing or mismatched fails before a file is edited. It then rewrites `PinnedVersion` and `PinnedChecksumsSHA256` in `internal/aerolvm/release.go`, `PinnedInstallSHA256` in `internal/machine/source.go` and the default-version line in `docs/platform/setup/requirements.md`, failing if a pattern does not match exactly once.
+
+On a bump the page cannot stay stale, so it then runs `deploy/dev-cluster/e2b-compat.sh` (both runtimes; needs `/dev/kvm`), which regenerates `docs/platform/reference/e2b-compatibility.md`, then `make test`, then the dev-cluster e2e on the new pin (Docker) and once more with `LEWBOX_DEV_AEROLVM_VERSION=<old pin> LEWBOX_DEV_UPGRADE_VERSION=<new pin>`, the rolling upgrade operators will take. `--quick` skips the e2e runs but not the E2B page; `--e2b` forces the page when already up to date; `--firecracker` adds a Firecracker e2e. It stops at the first failing step; later steps show `SKIP`. Logs land in `deploy/dev-cluster/.cache/aerolvm-update/<timestamp>/`.
+
+The summary ends in `UPDATED AerolVM vA → vB · all checks PASS` or `FAIL <step> (log: …)`. On failure it keeps the bump for debugging and lists the changed files unless `--revert-on-fail` is given, which restores the backed-up files. Exit codes: 0 updated/up to date, 1 failure, 2 usage, 3 update available (`--check`). The pin change makes the next Lewbox release a minor one (see Versioning) and gets the usual upgrade note, always last: `AerolVM moves from vA to vB: run lewbox update --aerolvm on each node, one at a time.`
+
 ## CI
 
 Workflow name: `CI` (`.github/workflows/ci.yml`). The `test`, `e2e-web` and `docker` jobs must all pass on the release commit. CI doesn't run the dev-cluster e2e (it needs privileged containers and KVM), so that comes from the local run.

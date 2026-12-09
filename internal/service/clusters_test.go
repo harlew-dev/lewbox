@@ -118,7 +118,7 @@ func TestAddCluster(t *testing.T) {
 		t.Fatal(err)
 	}
 	if detail.Slug != "eu-west" || detail.Name != "eu-west" || detail.Runtime != "docker" ||
-		detail.Status != "ready" || detail.Version != "v0.7.0" || detail.Nodes != 1 || detail.CheckedAt == nil {
+		detail.Status != "ready" || detail.Version != aerolvm.PinnedVersion || detail.Nodes != 1 || detail.CheckedAt == nil {
 		t.Errorf("cluster = %+v", detail.Cluster)
 	}
 	if len(detail.Checks) < 7 {
@@ -664,7 +664,7 @@ func TestCreateJoinToken(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if join.ClusterID != detail.ID || join.Cluster != "eu-west" || join.Runtime != "docker" || join.Version != "v0.7.0" {
+	if join.ClusterID != detail.ID || join.Cluster != "eu-west" || join.Runtime != "docker" || join.Version != aerolvm.PinnedVersion {
 		t.Errorf("join = %+v", join)
 	}
 	if join.Role != "mixed" || join.TokenRole != "server" {

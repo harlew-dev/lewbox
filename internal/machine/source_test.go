@@ -367,14 +367,14 @@ func TestReleaseSourceURLs(t *testing.T) {
 // runs is a staged copy, never the mirror's own file.
 func TestSourceMirrorHeldToPinnedHash(t *testing.T) {
 	script := []byte(fullScript)
-	mirror := newMirror(t, "v0.7.0", script, sum(script)) // self-consistent mirror
+	mirror := newMirror(t, PinnedVersion, script, sum(script)) // self-consistent mirror
 	src := &Source{From: mirror, PinnedSHA256: strings.Repeat("ab", 32), CacheDir: t.TempDir()}
-	if _, err := src.Installer(context.Background(), "v0.7.0"); err == nil {
+	if _, err := src.Installer(context.Background(), PinnedVersion); err == nil {
 		t.Fatal("a mirror whose install.sh differs from the pinned hash was accepted")
 	}
 
 	src.PinnedSHA256 = sum(script)
-	got, err := src.Installer(context.Background(), "v0.7.0")
+	got, err := src.Installer(context.Background(), PinnedVersion)
 	if err != nil {
 		t.Fatal(err)
 	}
