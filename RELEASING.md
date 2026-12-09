@@ -28,6 +28,12 @@ Run `make e2b-compat` when the AerolVM pin or the E2B SDK version changes, and c
 
 Workflow name: `CI` (`.github/workflows/ci.yml`). The `test`, `e2e-web` and `docker` jobs must all pass on the release commit. CI doesn't run the dev-cluster e2e (it needs privileged containers and KVM), so that comes from the local run.
 
+## First run
+
+`.github/workflows/first-run.yml` runs `scripts/first-run.sh` on a clean Ubuntu 24.04 runner for every published release, weekly, and on demand. It extracts the commands from the quickstart, times each step, fails if the sandbox does not print `hello` or the total is over 5 minutes, writes the step table to the run summary, and attaches `first-run.json` to the release. That asset is the measured "clean install to first sandbox" time the release notes and docs quote; it is attached by the workflow, not passed to `gh release create`. A Firecracker run happens only on a runner with `/dev/kvm`; otherwise the summary says `firecracker: not measured`.
+
+A tag push and its release both trigger the workflow; the release event cancels the tag run. If the assets are not published within five minutes of the tag, the tag run fails after waiting for them.
+
 ## Versioning
 
 Lewbox is pre-1.0:

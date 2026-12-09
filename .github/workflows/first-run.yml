@@ -1,0 +1,129 @@
+# A clean install, timed: the quickstart from docs/platform/getting-started/
+# quickstart.md on a fresh Ubuntu 24.04 machine, ending at a sandbox that
+# prints hello. Runs on every published release (and on a tag push, which
+# waits for the release's assets), weekly, and on demand. See
+# scripts/first-run.sh for the steps and the budget.
+#
+# The Firecracker job runs the same quickstart with --runtime firecracker on a
+# runner that has /dev/kvm; otherwise it records "firecracker: not measured".
+# GitHub's hosted runners do not expose KVM today.
+
+name: First run
+
+on:
+  push:
+    tags: ["v*"]
+  release:
+    types: [published]
+  workflow_dispatch:
+  schedule:
+    - cron: "23 4 * * 1" # Mondays, 04:23 UTC
+
+permissions:
+  contents: write
+
+# A tag push and its release run the same tag. The release event cancels the
+# push run, which is waiting for the assets.
+concurrency:
+  group: first-run-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  LEWBOX_VERSION: ${{ (github.event_name == 'release' && github.event.release.tag_name) || (github.event_name == 'push' && github.ref_name) || '' }}
+
+jobs:
+  docker:
+    name: Quickstart (Docker)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      # A tag push fires before `gh release create` has published the assets.
+      # Wait for them; the release event cancels this run when it starts.
+      - name: Wait for the release assets
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          for _ in $(seq 30); do
+            gh release view "$GITHUB_REF_NAME" --json assets -q '.assets | length' >/dev/null 2>&1 && exit 0
+            sleep 10
+          done
+          echo "::error::no published release for $GITHUB_REF_NAME after 5 minutes"
+          exit 1
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Run the quickstart
+        run: scripts/first-run.sh --out "$RUNNER_TEMP/first-run"
+
+      - name: Job summary
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/first-run/first-run.md" ]; then
+            cat "$RUNNER_TEMP/first-run/first-run.md" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "The quickstart did not finish; see the job log." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Attach the measurement to the release
+        if: (github.event_name == 'release' || github.event_name == 'push') && success()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.event.release.tag_name || github.ref_name }}
+        run: gh release upload "$TAG" "$RUNNER_TEMP/first-run/first-run.json" --clobber
+
+  firecracker:
+    name: Quickstart (Firecracker, needs /dev/kvm)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Wait for the release assets
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          for _ in $(seq 30); do
+            gh release view "$GITHUB_REF_NAME" --json assets -q '.assets | length' >/dev/null 2>&1 && exit 0
+            sleep 10
+          done
+          echo "::error::no published release for $GITHUB_REF_NAME after 5 minutes"
+          exit 1
+
+      - name: Check for KVM
+        id: kvm
+        run: |
+          if [ -c /dev/kvm ]; then
+            echo "ok=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=no" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-node@v4
+        if: steps.kvm.outputs.ok == 'yes'
+        with:
+          node-version: "22"
+
+      - name: Record that it was not measured
+        if: steps.kvm.outputs.ok != 'yes'
+        run: echo "firecracker: not measured (no /dev/kvm on this runner)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Run the quickstart on Firecracker
+        if: steps.kvm.outputs.ok == 'yes'
+        env:
+          FIRST_RUN_RUNTIME: firecracker
+        run: scripts/first-run.sh --out "$RUNNER_TEMP/first-run-firecracker"
+
+      - name: Job summary
+        if: steps.kvm.outputs.ok == 'yes' && always()
+        run: |
+          if [ -f "$RUNNER_TEMP/first-run-firecracker/first-run.md" ]; then
+            cat "$RUNNER_TEMP/first-run-firecracker/first-run.md" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "The Firecracker quickstart did not finish; see the job log." >> "$GITHUB_STEP_SUMMARY"
+          fi

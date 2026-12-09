@@ -1,0 +1,8 @@
+{
+  "name": "lewbox-first-sandbox",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@aerol-ai/aerolvm-sdk": "0.8.3"
+  }
+}
