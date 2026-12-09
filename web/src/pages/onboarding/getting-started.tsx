@@ -37,7 +37,7 @@ const slides: CarouselSlide[] = [
   {
     title: 'Watch usage and limits',
     description:
-      'Usage shows what your sandboxes consume. Plan & Billing names your plan and the limits that come with it.',
+      'Usage shows what your sandboxes consume. Plan names your plan and the limits that come with it.',
     image: <PlaceholderArt icon={ChartBarIcon} />,
   },
   {

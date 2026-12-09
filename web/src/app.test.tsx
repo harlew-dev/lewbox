@@ -31,18 +31,18 @@ describe('routing', () => {
     expect(await screen.findByRole('heading', { name: 'Get started' })).toBeInTheDocument()
     const nav = screen.getAllByRole('link', { name: 'Sandboxes' })[0]!.closest('nav')!
     const links = within(nav).getAllByRole('link').map((link) => link.textContent)
-    expect(links.filter((label) => ['Home', 'Sandboxes', 'API keys', 'Usage', 'Plan & Billing'].includes(label ?? ''))).toEqual([
+    expect(links.filter((label) => ['Home', 'Sandboxes', 'API keys', 'Usage', 'Plan'].includes(label ?? ''))).toEqual([
       'Home',
       'Sandboxes',
       'API keys',
       'Usage',
-      'Plan & Billing',
+      'Plan',
     ])
     expect(within(nav).getByText('Manage')).toBeInTheDocument()
     expect(links).not.toContain('Snapshots')
     expect(links).not.toContain('Team')
     expect(within(nav).getByRole('link', { name: 'API keys' })).toHaveAttribute('href', '/keys')
-    expect(within(nav).getByRole('link', { name: 'Plan & Billing' })).toHaveAttribute('href', '/plan')
+    expect(within(nav).getByRole('link', { name: 'Plan' })).toHaveAttribute('href', '/plan')
     expect(within(nav).queryByRole('link', { name: 'Customers' })).toBeNull()
     expect(within(nav).queryByRole('link', { name: 'Plans' })).toBeNull()
     expect(within(nav).queryByRole('link', { name: 'Servers' })).toBeNull()

@@ -36,7 +36,7 @@ describe('PlanPage', () => {
     )
     renderApp('/plan')
 
-    expect(await screen.findByRole('heading', { name: 'Plan & Billing' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Plan' })).toBeInTheDocument()
     expect((await screen.findAllByText('Free')).length).toBeGreaterThan(0)
     expect((await screen.findAllByText('in EU West')).length).toBeGreaterThan(0)
     expect(await screen.findByText('Endpoint URL')).toBeInTheDocument()

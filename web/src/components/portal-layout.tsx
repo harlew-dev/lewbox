@@ -20,7 +20,7 @@ export function PortalLayout({ children }: { children: ReactNode }) {
   const manage = [
     { href: routes.keys(), label: 'API keys', icon: KeyIcon },
     { href: routes.usage(), label: 'Usage', icon: ChartBarIcon },
-    { href: routes.plan(), label: 'Plan & Billing', icon: RectangleStackIcon },
+    { href: routes.plan(), label: 'Plan', icon: RectangleStackIcon },
   ]
   return (
     <AppShell

@@ -9,7 +9,7 @@ import { useLoad } from '../../lib/use-load'
 import { usePortalOrg } from './portal-route'
 
 export function PlanPage() {
-  useDocumentTitle('Plan & Billing')
+  useDocumentTitle('Plan')
   const { org } = usePortalOrg()
   const { name } = useInstance()
   const limits = useLoad(`limits:${org.slug}`, () => api.getLimits(org.slug))
@@ -18,7 +18,7 @@ export function PlanPage() {
 
   return (
     <>
-      <PageHeader title="Plan & Billing" />
+      <PageHeader title="Plan" />
       {!org.region ? (
         <NoRegion />
       ) : (

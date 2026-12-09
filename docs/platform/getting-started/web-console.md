@@ -71,7 +71,7 @@ The sidebar starts with the **workspace menu**: Workspace settings, every worksp
 | Sandboxes | The workspace's sandboxes, and a **Snapshots** tab with its snapshots and archived sandboxes | Stop, delete; restore an archive as a new sandbox, delete a snapshot or an archive (viewers see the list only) |
 | API keys | Sandbox keys (the token is shown once, with the AerolVM SDK, E2B SDK and curl settings) | Create, revoke |
 | Usage | vCPU-hours, memory GiB-hours and sandbox-hours over 7, 30 or 90 days, and the plan's limits with current use | |
-| Plan & Billing | The workspace's plan, its region and its limits with current use. There is no billing | |
+| Plan | The workspace's plan, its region and its limits with current use. There is no billing | |
 | Workspace settings | Tabs: **General** (name, region and plan, workspace ID, leave), **Members**, **Management API keys** | Rename (owners and admins), add or remove members, create management keys, leave |
 
 An account that belongs to no workspace goes to **onboarding** (`/onboarding`) to create one, then sees a short getting-started tour. Someone you send a [setup link](../accounts/customers-and-plans.md) to opens `/setup/<token>`, creates an account there (even when sign-up is closed), and then creates a workspace that starts on the link's plan and cluster.

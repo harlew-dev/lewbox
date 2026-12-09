@@ -19,7 +19,7 @@ Stopped sandboxes still count against your plan's sandbox limit, as the region c
 
 ## Your plan and its limits
 
-**Plan & Billing** shows the workspace's region, its plan and the plan's limits:
+**Plan** shows the workspace's region, its plan and the plan's limits:
 
 - maximum sandboxes,
 - maximum vCPUs,
