@@ -22,7 +22,7 @@ It doesn't need root.
 | Container engine | Docker. AerolVM's installer installs it if it's missing |
 | Disk | Room for sandbox images and disks under `/var/lib/sandboxd`. AerolVM's own preflight checks the free space before it starts or joins a cluster |
 | Firecracker (optional) | `/dev/kvm`: bare metal or a VM with nested virtualization, x86_64 or aarch64 |
-| AerolVM | v0.6.13 or later. Lewbox installs v0.7.0 by default |
+| AerolVM | v0.6.13 or later. Lewbox installs v0.7.7 by default |
 
 `sudo` must work without a password prompt when the CLI isn't run from a terminal (for example in scripts). On a terminal, Lewbox lets `sudo` ask for your password once, before it changes anything.
 
