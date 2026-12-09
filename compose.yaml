@@ -7,7 +7,7 @@
 # (SQLite database *and* the keyring that decrypts cluster tokens) lives in
 # the lewbox-data volume; back up both together.
 #
-# Full guide: docs/setup/run-with-docker.md
+# Full guide: docs/platform/setup/run-with-docker.md
 
 services:
   lewbox:

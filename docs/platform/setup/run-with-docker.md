@@ -5,6 +5,8 @@ description: Run the orchestrator, web console and docs in one container, and ke
 
 The `Dockerfile` in the repository builds the whole orchestrator: the API, the web console and this documentation in one binary. Docker Compose runs it with one command.
 
+This page covers only the container. Trying Lewbox for the first time? The [Quickstart](../getting-started/quickstart.md) is shorter. For a service with TLS and backups, see [Run in production](run-in-production.md).
+
 You need Docker with the Compose plugin (Docker 25 or newer). The image runs as an unprivileged user and needs no privileges.
 
 ## Start it

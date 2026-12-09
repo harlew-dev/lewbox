@@ -44,7 +44,7 @@ In a terminal, `sudo` asks for the password once per command. Scripts have no te
 > [!NOTE]
 > To run as root anyway, put the variable on the same command: `LEWBOX_ALLOW_ROOT=1 lewbox install …`. `LEWBOX_ALLOW_ROOT=1 && lewbox install …` doesn't work: `&&` makes it a separate command, so `lewbox` never sees it.
 
-## One-line install
+## Install
 
 Each release has prebuilt binaries for Linux `amd64` and `arm64`, with the web console included. You don't need Go. The install script downloads the latest, checks it against the release's `checksums.txt`, and installs it. Run it as your normal user, not root:
 
@@ -70,7 +70,11 @@ To run it as root anyway, put `LEWBOX_ALLOW_ROOT=1` before `sh` the same way.
 
 It needs `curl` or `wget`, and `sha256sum` or `shasum`. It refuses to install if the checksum doesn't match or `checksums.txt` has no line for the binary.
 
-## Manual download
+## Other ways to install
+
+The one-liner above is the normal way. Use one of these when it doesn't fit: no `curl`, a pinned file, or Go.
+
+### Manual download
 
 Download the file for this machine from the [latest release](https://github.com/harlew-dev/lewbox/releases/latest), check it against `checksums.txt`, and install it.
 
@@ -97,7 +101,7 @@ export PATH="$HOME/.local/bin:$PATH"
 lewbox version
 ```
 
-## With Go
+### With Go
 
 You need **Go 1.21 or later** already installed (see the table below). From 1.21, Go downloads the Go 1.27 that Lewbox needs by itself.
 
@@ -133,7 +137,7 @@ You need **Go 1.21 or later** already installed (see the table below). From 1.21
 > [!NOTE]
 > A binary from `go install` has no web console. That's fine on nodes. For the machine that runs `lewbox serve`, download a release or use [Docker](run-with-docker.md).
 
-## From source
+### From source
 
 You need Go 1.27+ and Node 24+.
 

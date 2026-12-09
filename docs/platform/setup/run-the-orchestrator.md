@@ -5,8 +5,7 @@ description: Start the Lewbox server, create the first admin, and know where its
 
 The orchestrator is `lewbox serve`. It serves the API, keeps the database, and checks every registered cluster in the background.
 
-> [!TIP]
-> Prefer Docker? See [Run with Docker](run-with-docker.md): one container, one command.
+This page is the reference for the server itself. Trying Lewbox for the first time? Start with the [Quickstart](../getting-started/quickstart.md). Running it for real? See [Run in production](run-in-production.md) for a service, TLS and backups. Prefer a container? See [Run with Docker](run-with-docker.md).
 
 ## Start it
 

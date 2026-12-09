@@ -5,6 +5,8 @@ description: Keep the orchestrator running as a systemd service behind TLS, and 
 
 `lewbox serve` is one process with no dependencies, so production is mostly about keeping it running, putting TLS in front of it, and backing it up.
 
+Trying Lewbox first? The [Quickstart](../getting-started/quickstart.md) is the short path. [Run the orchestrator](run-the-orchestrator.md) has the `lewbox serve` flags, the first admin and where data lives; this page covers only what changes in production.
+
 ## Run it as a service
 
 Create a system account for the service, with its data folder. It has no password, no login shell and no `sudo`. Keep it separate from the `lewbox` login user you work as ([Install the CLI](install-the-cli.md#first-a-normal-user-with-sudo)).
