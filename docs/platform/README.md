@@ -75,6 +75,7 @@ New here? Start with the **[Quickstart](getting-started/quickstart.md)**: one ma
 | [Configuration](reference/configuration.md) | Environment variables, files, defaults, the pinned AerolVM version |
 | [Output and errors](reference/output-and-errors.md) | Text and JSON, error codes, exit codes |
 | [HTTP API](reference/http-api.md) | The orchestrator's `/v0` routes and objects |
+| [E2B compatibility](reference/e2b-compatibility.md) | What the JavaScript E2B SDK can do on a Docker region, per release |
 | [What Lewbox changes on a machine](reference/what-lewbox-changes.md) | Every file and privileged command on a node |
 | [Security](reference/security.md) | What's stored, how secrets are protected |
 

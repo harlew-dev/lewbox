@@ -18,8 +18,11 @@ These are the checks AGENTS.md and CI require, plus the end-to-end runs a produc
 | `make e2e` | the orchestrator image builds and starts | pass/fail |
 | `cd deploy/dev-cluster && LEWBOX_DEV_DNS="1.1.1.1 8.8.8.8" ./e2e.sh` | real AerolVM on Docker nodes, including `customers.sh` (~6-10 min, needs privileged containers) | `All N steps passed` and the number of checks |
 | `… ./e2e.sh --runtime firecracker` | the same on Firecracker | conditional: only if `/dev/kvm` exists **and** the release touches sandboxes, archiving or the node runtime |
+| `make e2b-compat` | every E2B row for Docker and Firecracker against a fresh dev cluster, regenerating `docs/platform/reference/e2b-compatibility.md` (~10 min, `/dev/kvm` for the Firecracker pass) | the release heading and any new `❌` |
 
 `e2e.sh` cleans up after itself. If it doesn't, use `./dev.sh down`. **Never** use `docker volume prune` or other host-wide cleanup.
+
+Run `make e2b-compat` when the AerolVM pin or the E2B SDK version changes, and commit the regenerated page with the release. `LEWBOX_VERSION=vX.Y make e2b-compat` names the table's release (the script defaults to `v0.6`). `make test` also fails when the newest table names a different AerolVM version than `internal/aerolvm/release.go`, so a pin bump cannot go out with a stale table. Every `❌` in the table is AerolVM's to fix; mention it in the release notes rather than changing Lewbox for it.
 
 ## CI
 

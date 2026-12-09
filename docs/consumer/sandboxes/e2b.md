@@ -3,7 +3,7 @@ title: E2B SDK
 description: Use the E2B SDK against your region's E2B-compatible endpoint.
 ---
 
-A region that runs the Docker runtime also serves an E2B-compatible endpoint at `/e2b`. A [sandbox API key](api-keys.md) works there as an E2B API key, so an app written for E2B can point at Lewbox without a rewrite.
+AerolVM serves an E2B-compatible endpoint at `/e2b`. A [sandbox API key](api-keys.md) works there as an E2B API key, so an app written for E2B can point at Lewbox without a rewrite. A **Docker** region runs the sandboxes it creates. A Firecracker region answers on `/e2b`, but E2B has no runtime field, so AerolVM asks for Docker and the node refuses the create: use the [AerolVM SDK](aerolvm-sdk.md) with `runtime: "firecracker"` there.
 
 The compatible SDK line is up to **2.50.0**. Later versions are not supported.
 
@@ -35,9 +35,13 @@ The sandbox is created in your workspace's region, appears under **Sandboxes**, 
 
 ## Limits of the compatible endpoint
 
-- Only Docker regions serve E2B; a Firecracker region does not.
+- Only Docker regions run E2B sandboxes. A Firecracker region serves `/e2b` but refuses every create, because the E2B API cannot ask for Firecracker.
 - The SDK is tested to 2.50.0. Pin that version.
 - The token is the same `avm_…` key as the AerolVM endpoint. Revoking it stops both.
+
+## What works
+
+Every capability the SDK has at 2.50.0, and what it does on a Docker region, is in the generated [E2B compatibility table](../../platform/reference/e2b-compatibility.md). It is per Lewbox release and runtime, and a `❌` there is AerolVM's to fix, not your provider's code.
 
 ## Also see
 
