@@ -626,6 +626,112 @@ func TestAccountChangesRevokeKeysEverywhere(t *testing.T) {
 	}
 }
 
+func TestCreateSandboxKeyLocalSetup(t *testing.T) {
+	s := newClusterService(t)
+	fake := newClusterFake(t)
+	setMembers(fake, "node-a")
+	addTestCluster(t, s, fake, "eu-west")
+
+	out, err := s.CreateSandboxKey(localCtx(), "", CreateSandboxKeyRequest{Name: "first", ExpiresIn: "1h"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Setup == nil || out.Setup.Workspace != "default" || out.Setup.Plan != "default" || out.Setup.Region != "eu-west" || !out.Setup.PlanCreated {
+		t.Fatalf("setup = %+v", out.Setup)
+	}
+	if out.Region.Slug != "eu-west" || out.Env["SB_API_URL"] != fake.URL() {
+		t.Errorf("key region = %+v", out.Region)
+	}
+	org, err := s.GetOrganization(localCtx(), "default")
+	if err != nil {
+		t.Fatalf("default workspace: %v", err)
+	}
+	if org.Region == nil || org.Region.Plan.Slug != "default" {
+		t.Errorf("default workspace region = %+v", org.Region)
+	}
+	plan, err := s.queries(context.Background()).GetPlanBySlug(context.Background(), "default")
+	if err != nil || plan.MaxSandboxes.Valid || plan.MaxVcpus.Valid || plan.MaxMemoryMb.Valid {
+		t.Errorf("default plan = %+v, %v", plan, err)
+	}
+
+	// Once a workspace exists the shortcut is over: a call with no workspace
+	// keeps the existing error.
+	_, err = s.CreateSandboxKey(localCtx(), "", CreateSandboxKeyRequest{Name: "second"})
+	if se := wantCode(t, err, CodeBadRequest); !strings.Contains(se.Message, "choose a workspace") {
+		t.Errorf("second key error = %q", se.Message)
+	}
+}
+
+func TestCreateSandboxKeyLocalSetupReusesExistingPlan(t *testing.T) {
+	s := newClusterService(t)
+	fake := newClusterFake(t)
+	setMembers(fake, "node-a")
+	addTestCluster(t, s, fake, "eu-west")
+	three := int64(3)
+	if _, err := s.CreatePlan(localCtx(), CreatePlanRequest{Slug: "default", Name: "Mine", MaxSandboxes: &three}); err != nil {
+		t.Fatal(err)
+	}
+
+	out, err := s.CreateSandboxKey(localCtx(), "", CreateSandboxKeyRequest{Name: "first"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Setup == nil || out.Setup.Plan != "default" || out.Setup.PlanCreated {
+		t.Fatalf("setup = %+v, want the existing plan reused", out.Setup)
+	}
+	plan, err := s.queries(context.Background()).GetPlanBySlug(context.Background(), "default")
+	if err != nil || !plan.MaxSandboxes.Valid || plan.MaxSandboxes.Int64 != 3 || plan.Name != "Mine" {
+		t.Errorf("existing plan changed: %+v, %v", plan, err)
+	}
+}
+
+func TestCreateSandboxKeyLocalSetupNeedsOneRegion(t *testing.T) {
+	s := newClusterService(t)
+	_, err := s.CreateSandboxKey(localCtx(), "", CreateSandboxKeyRequest{Name: "first"})
+	if se := wantCode(t, err, CodeBadRequest); !strings.Contains(se.Message, "choose a workspace") {
+		t.Errorf("no region error = %q", se.Message)
+	}
+	if plans, err := s.ListPlans(localCtx()); err != nil {
+		t.Fatal(err)
+	} else {
+		for _, plan := range plans.Data {
+			if plan.Slug == "default" {
+				t.Error("a refused key create made a plan")
+			}
+		}
+	}
+
+	first := newClusterFake(t)
+	setMembers(first, "node-a")
+	addTestCluster(t, s, first, "eu-west")
+	second := newClusterFake(t)
+	setMembers(second, "node-b")
+	addTestCluster(t, s, second, "us-east")
+	if _, err := s.CreateSandboxKey(localCtx(), "", CreateSandboxKeyRequest{Name: "first"}); err == nil {
+		t.Fatal("a key was created with two regions")
+	}
+}
+
+func TestCreateSandboxKeyRemoteNeverSetsUpAWorkspace(t *testing.T) {
+	s := newClusterService(t)
+	fake := newClusterFake(t)
+	setMembers(fake, "node-a")
+	addTestCluster(t, s, fake, "eu-west")
+	createUser(t, s, "root@example.com", true)
+
+	_, err := s.CreateSandboxKey(userCtx(t, s, "root@example.com"), "", CreateSandboxKeyRequest{Name: "first"})
+	if se := wantCode(t, err, CodeBadRequest); !strings.Contains(se.Message, "choose a workspace") {
+		t.Errorf("remote error = %q", se.Message)
+	}
+	orgs, err := s.queries(context.Background()).ListOrganizations(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(orgs) != 0 {
+		t.Errorf("a remote caller created workspaces: %+v", orgs)
+	}
+}
+
 func TestNewWorkspacePushesDefaultQuota(t *testing.T) {
 	f := newSandboxFixture(t)
 	setSignup(t, f.s, signupOpen)

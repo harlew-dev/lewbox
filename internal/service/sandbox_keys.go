@@ -29,12 +29,26 @@ type SandboxKey struct {
 }
 
 // NewSandboxKey is returned by CreateSandboxKey: the key, its token and the
-// environment variables a sandbox client pastes.
+// environment variables a sandbox client pastes. Setup is present only when a
+// local-mode call created its first workspace first.
 type NewSandboxKey struct {
 	SandboxKey
 	Token  string            `json:"token"`
 	Env    map[string]string `json:"env"`
 	E2BEnv map[string]string `json:"e2b_env,omitempty"`
+	Setup  *SandboxKeySetup  `json:"setup,omitempty"`
+}
+
+// SandboxKeySetup names the workspace a local-mode `lewbox key create` set up
+// before creating its first key: an unlimited plan in the only region, so a
+// fresh single-machine setup can run a sandbox without the customer pages.
+type SandboxKeySetup struct {
+	Workspace string `json:"workspace"`
+	Plan      string `json:"plan"`
+	Region    string `json:"region"`
+	// PlanCreated says Lewbox made the plan; the text output mentions that it
+	// is unlimited only then, since an existing plan keeps its own limits.
+	PlanCreated bool `json:"-"`
 }
 
 // SandboxKeyList is returned by ListSandboxKeys. Data is never null.
@@ -84,6 +98,10 @@ var sandboxKeyID = func() string { return uuid.NewV7().String() }
 // CreateSandboxKey mints a runner token for the organization's team and
 // returns it once. An owner, admin or member may create one; a viewer cannot.
 func (s *Service) CreateSandboxKey(ctx context.Context, org string, req CreateSandboxKeyRequest) (NewSandboxKey, error) {
+	org, setup, err := s.localSandboxKeySetup(ctx, org)
+	if err != nil {
+		return NewSandboxKey{}, err
+	}
 	c, err := s.orgFor(ctx, org, accessUse)
 	if err != nil {
 		return NewSandboxKey{}, err
@@ -200,6 +218,7 @@ func (s *Service) CreateSandboxKey(ctx context.Context, org string, req CreateSa
 	out := NewSandboxKey{
 		SandboxKey: key,
 		Token:      token.Token,
+		Setup:      setup,
 		Env: map[string]string{
 			"SB_API_URL":   key.Region.EndpointURL,
 			"SB_API_TOKEN": token.Token,
@@ -214,6 +233,60 @@ func (s *Service) CreateSandboxKey(ctx context.Context, org string, req CreateSa
 		}
 	}
 	return out, nil
+}
+
+// localSandboxKeySetup gives local mode a first-run path. The quickstart ends
+// at `lewbox node add`, and a key needs a workspace with a plan; on a fresh
+// single-machine instance there is nothing to choose. So the first key create
+// with no workspace, in local mode only, makes a default workspace on an
+// unlimited plan in the only region. A remote orchestrator never has a local
+// principal, so it keeps the existing "choose a workspace" error.
+func (s *Service) localSandboxKeySetup(ctx context.Context, ref string) (string, *SandboxKeySetup, error) {
+	p, err := requirePrincipal(ctx)
+	if err != nil {
+		return ref, nil, err
+	}
+	ref = strings.TrimSpace(ref)
+	if p.Kind != "local" || ref != "" {
+		return ref, nil, nil
+	}
+	orgs, err := s.queries(ctx).ListOrganizations(ctx)
+	if err != nil {
+		return ref, nil, fmt.Errorf("list workspaces: %w", err)
+	}
+	if len(orgs) != 0 {
+		return ref, nil, nil
+	}
+	clusters, err := s.queries(ctx).ListClusters(ctx)
+	if err != nil {
+		return ref, nil, fmt.Errorf("list regions: %w", err)
+	}
+	if len(clusters) != 1 {
+		return ref, nil, nil
+	}
+	const planSlug = "default"
+	planCreated := false
+	if _, err := s.queries(ctx).GetPlanBySlug(ctx, planSlug); errors.Is(err, sql.ErrNoRows) {
+		if _, err := s.CreatePlan(ctx, CreatePlanRequest{Slug: planSlug, Name: "Default"}); err != nil {
+			return ref, nil, err
+		}
+		planCreated = true
+	} else if err != nil {
+		return ref, nil, fmt.Errorf("get plan: %w", err)
+	}
+	created, err := s.CreateOrganization(ctx, CreateOrganizationRequest{Slug: "default", Name: "Default"})
+	if err != nil {
+		return ref, nil, err
+	}
+	if _, err := s.SetSubscription(ctx, created.Slug, clusters[0].Slug, SetSubscriptionRequest{Plan: planSlug}); err != nil {
+		return ref, nil, err
+	}
+	return created.Slug, &SandboxKeySetup{
+		Workspace:   created.Slug,
+		Plan:        planSlug,
+		Region:      clusters[0].Slug,
+		PlanCreated: planCreated,
+	}, nil
 }
 
 // ListSandboxKeys returns the organization's keys, newest first by default.

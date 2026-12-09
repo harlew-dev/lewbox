@@ -416,6 +416,8 @@ Lists the keys, revoked ones included, with their status and last use; or revoke
 
 Creates a sandbox key for the organization's team and prints its `avm_…` token, once, with `SB_API_URL`/`SB_API_TOKEN` and, in a `docker` region, the E2B settings. `--region` defaults to the organization's region (a workspace has one); without a plan there the key is refused with `409`, and a pending or suspended workspace with `403`. `--expires-in` defaults to `90d` and takes the same durations as `admin-key`. Owners, admins and members.
 
+In **local mode**, the first `key create` with no `--org` and exactly one region is also the first workspace: Lewbox creates a workspace named `default` on an unlimited plan named `default` in that region, creates the key in it, and prints what it did. Every later call needs `--org` (or `LEWBOX_ORG`), and against a remote orchestrator nothing changes: choose a workspace with `--org`, and give it a plan in its region.
+
 ### `lewbox key list [--status LIST]` · `lewbox key revoke ID|NAME`
 
 Lists the keys, newest first and revoked ones included; or revokes one, which stops working within a few seconds. `--status` keeps `active`, `expired` or `revoked` keys. Takes the [list flags](#list-flags); sort by `-created`, `name` or `expires`. A member can revoke only the keys they created; owners and admins can revoke any. Revoke asks to confirm.

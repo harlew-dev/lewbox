@@ -408,7 +408,7 @@ func sandboxKeyStatus(k service.SandboxKey) string {
 // renderNewSandboxKey prints a new key with its token and the settings to
 // paste into a sandbox client.
 func renderNewSandboxKey(w io.Writer, k service.NewSandboxKey, now time.Time) error {
-	if err := renderObject(w, k.SandboxKey, now); err != nil {
+	if err := renderSandboxKeyObject(w, k.SandboxKey, now); err != nil {
 		return err
 	}
 	fmt.Fprintf(w, "\ntoken: %s\nSB_API_URL=%s\nSB_API_TOKEN=%s\n",
@@ -416,6 +416,14 @@ func renderNewSandboxKey(w io.Writer, k service.NewSandboxKey, now time.Time) er
 	if len(k.E2BEnv) > 0 {
 		fmt.Fprintf(w, "E2B_API_URL=%s\nE2B_SANDBOX_URL=%s\nE2B_API_KEY=%s\n",
 			k.E2BEnv["E2B_API_URL"], k.E2BEnv["E2B_SANDBOX_URL"], k.E2BEnv["E2B_API_KEY"])
+	}
+	if k.Setup != nil {
+		plan := fmt.Sprintf("%q", k.Setup.Plan)
+		if k.Setup.PlanCreated {
+			plan += " (unlimited)"
+		}
+		fmt.Fprintf(w, "\nlocal mode: created workspace %q on plan %s in region %q; pass --org %s to use it\n",
+			k.Setup.Workspace, plan, k.Setup.Region, k.Setup.Workspace)
 	}
 	fmt.Fprintln(w, "Save the token now: Lewbox keeps only its last four characters and cannot show it again.")
 	return nil
@@ -630,6 +638,11 @@ func renderObject(w io.Writer, v any, now time.Time) error {
 		_, err := fmt.Fprintln(w, compact(data))
 		return err
 	}
+	return renderFields(w, fields, now)
+}
+
+// renderFields prints a JSON object as aligned key/value lines.
+func renderFields(w io.Writer, fields map[string]json.RawMessage, now time.Time) error {
 	keys := make([]string, 0, len(fields))
 	width := 0
 	for key := range fields {
@@ -645,6 +658,28 @@ func renderObject(w io.Writer, v any, now time.Time) error {
 		}
 	}
 	return nil
+}
+
+// renderSandboxKeyObject is renderObject for a sandbox key, whose region
+// would otherwise print as its whole nested object.
+func renderSandboxKeyObject(w io.Writer, key service.SandboxKey, now time.Time) error {
+	data, err := json.Marshal(key)
+	if err != nil {
+		return err
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(data, &fields); err != nil {
+		_, err := fmt.Fprintln(w, compact(data))
+		return err
+	}
+	region := key.Region.Slug
+	if key.Region.Runtime != "" {
+		region += " (" + key.Region.Runtime + ")"
+	}
+	if raw, err := json.Marshal(region); err == nil {
+		fields["region"] = raw
+	}
+	return renderFields(w, fields, now)
 }
 
 // formatRaw formats one field of a JSON object.
