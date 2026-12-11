@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"time"
@@ -38,6 +39,19 @@ type State struct {
 	InstalledAt       time.Time `json:"installed_at"`
 	Cluster           string    `json:"cluster,omitempty"`
 	StoredAPIURL      string    `json:"api_url,omitempty"`
+}
+
+// LoopbackOnly reports whether this machine's AerolVM should listen on
+// 127.0.0.1 only: local mode, or a public host that is a loopback address.
+func (s State) LoopbackOnly() bool {
+	switch s.Mode {
+	case ModeLocal, "":
+		return true
+	case ModePublicHost:
+		ip, err := netip.ParseAddr(s.PublicHost)
+		return s.PublicHost == "localhost" || (err == nil && ip.Unmap().IsLoopback())
+	}
+	return false
 }
 
 // APIURL is the URL at which this machine's AerolVM answers.

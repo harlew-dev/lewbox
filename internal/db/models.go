@@ -95,6 +95,7 @@ type Cluster struct {
 	DestroyIfIdleFor      sql.NullString
 	MaxAge                sql.NullString
 	FirecrackerVmSlots    sql.NullInt64
+	BlockPrivateEgress    int64
 }
 
 type ClusterSample struct {

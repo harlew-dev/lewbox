@@ -14,7 +14,7 @@ cd deploy/dev-cluster
 ./dev.sh up
 ```
 
-This downloads AerolVM v0.7.0 once (about 200 MB, checked against the release's checksums), builds the images, and starts:
+This downloads [the pinned AerolVM release](../reference/configuration.md#pinned-aerolvm-version) once (about 200 MB, checked against the release's checksums), builds the images, and starts:
 
 | | Address on your host |
 |---|---|
@@ -48,8 +48,8 @@ It takes about two minutes and ends with the cluster's nodes:
 
 ```text
 NAME    CLUSTER  ROLE   VERSION  ALIVE  URL
-node-1  lab      mixed  v0.7.0   yes    http://172.30.0.11:21212
-node-2  lab      mixed  v0.7.0   yes    http://172.30.0.12:21212
+node-1  lab      mixed  v0.7.7   yes    http://172.30.0.11:21212
+node-2  lab      mixed  v0.7.7   yes    http://172.30.0.12:21212
 ```
 
 To fill the console with sample data, run `./dev.sh seed`: it creates a plan, a workspace, a sandbox key and a few sandboxes, and prints the console URLs and logins.

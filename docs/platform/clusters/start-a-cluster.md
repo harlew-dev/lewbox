@@ -7,7 +7,7 @@ On the machine that will be the cluster's first node, you run `lewbox install` a
 
 ## Before you start
 
-- The orchestrator is running and you have an admin account. See [Run the orchestrator](../setup/run-the-orchestrator.md).
+- The orchestrator is running, this machine can reach it, and you have an admin account. By default `lewbox serve` listens on `127.0.0.1` only: for nodes on other machines, put TLS in front of it or run it with `--listen :8080`. See [Run the orchestrator](../setup/run-the-orchestrator.md#start-it).
 - The machine meets the [requirements](../setup/requirements.md), and `lewbox` is installed on it ([Install the CLI](../setup/install-the-cli.md)).
 - You're logged in as a normal user that can use `sudo`, not as root. If the server only has `root`, [create a user first](../setup/install-the-cli.md#first-a-normal-user-with-sudo).
 
@@ -51,9 +51,9 @@ Checking this machine
   ✓ os: Linux
   ✓ sudo: sudo works without a password
   ✓ ports: ports 21212, 7000, 7001, 7002, 7003 are free
-AerolVM v0.7.0
+AerolVM v0.7.7
   ✓ install.sh verified (sha256 checked)
-  → sudo bash ~/.cache/lewbox/aerolvm/v0.7.0/install.sh --version v0.7.0 --pat-scope host --node-name node-1 --public-host 10.0.0.5 --no-start
+  → sudo bash ~/.cache/lewbox/aerolvm/v0.7.7/install.sh --version v0.7.7 --pat-scope host --node-name node-1 --public-host 10.0.0.5 --no-start
   …
   ✓ installed; sandboxd is stopped until this node starts or joins a cluster
 ```
@@ -73,7 +73,7 @@ Set the cluster's [advanced AerolVM settings](advanced-settings.md) on the same 
 
 ```text
 Starting a cluster
-  → sudo bash …/install.sh --version v0.7.0 --pat-scope host init --role mixed --node-id node-1 --advertise 10.0.0.5
+  → sudo bash …/install.sh --version v0.7.7 --pat-scope host init --role mixed --node-id node-1 --advertise 10.0.0.5 --token worker=******:1m
 The cluster is up. This node, node-1, is its first server and its leader.
 Lewbox settings
   ✓ wrote /etc/sandboxd/lewbox-create-policy.yaml, /etc/sandboxd/lewbox.env and /etc/systemd/system/sandboxd.service.d/lewbox.conf, restarted sandboxd
@@ -84,8 +84,8 @@ Lewbox settings
 
 In order, Lewbox:
 
-1. starts AerolVM as the first node of a new cluster;
-2. turns on the AerolVM settings Lewbox needs (identity, long-lived keys, and a create policy that allows only this cluster's runtime);
+1. starts AerolVM as the first node of a new cluster, with a join token Lewbox chose that expires in a minute (Lewbox joins later nodes with its own single-use tokens, and replaces AerolVM's printed `curl … | sudo bash` join line with the `lewbox node add` command);
+2. turns on the AerolVM settings Lewbox needs (identity, long-lived keys, a create policy that allows only this cluster's runtime, and by default a block on [private networks](advanced-settings.md#private-networks));
 3. creates an admin token for Lewbox on the machine itself, over `127.0.0.1`;
 4. registers the cluster with the orchestrator, which checks it and stores the token encrypted. In domain mode with a DNS profile, it sends this node's public IP too: the domain has no DNS records yet, so the orchestrator reaches the node at that IP, then creates the records ([DNS profiles](dns-profiles.md#the-records-lewbox-keeps)).
 
@@ -109,20 +109,22 @@ nodes            : 1
 runtime          : docker
 slug             : eu-west
 status           : ready
-version          : v0.7.0
+version          : v0.7.7
 
 CHECK         OK   DETAIL
-health        yes  v0.7.0, 1 node(s)
-version       yes  v0.7.0
+health        yes  v0.7.7, 1 node(s)
+version       yes  v0.7.7
 admin_token   yes  admin on team *
 members       yes  1 member(s)
 runtime       yes  members support docker
 token_ttl     yes  a 36500d runner token was created and revoked
 endpoint      yes  same as admin_url
+node settings yes  1 node(s) up to date
 create policy yes  1 node(s) enforce docker
+private_egress yes private networks blocked; every member runs AerolVM v0.7.0 or later, which enforces it
 
 NAME    CLUSTER  ROLE   VERSION  ALIVE  URL
-node-1  eu-west  mixed  v0.7.0   yes    http://10.0.0.5:21212
+node-1  eu-west  mixed  v0.7.7   yes    http://10.0.0.5:21212
 ```
 
 Running `node add` again is safe: AerolVM's `init` doesn't start a second cluster, and Lewbox checks the registered cluster instead of creating another admin token.
@@ -140,6 +142,6 @@ lewbox node add node-1 --new-cluster eu-west --endpoint-url https://eu-west.api.
 ## Next
 
 - [Add nodes](add-nodes.md): grow the cluster to three nodes.
-- [Advanced AerolVM settings](advanced-settings.md): size caps, lifecycle timers and the Firecracker pool.
+- [Advanced AerolVM settings](advanced-settings.md): private networks, size caps, lifecycle timers and the Firecracker pool.
 - [Health and checks](health-and-checks.md): what each check means.
 - [Register an existing cluster](register-an-existing-cluster.md): for clusters you set up without Lewbox.

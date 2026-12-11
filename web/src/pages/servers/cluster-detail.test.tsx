@@ -26,6 +26,7 @@ const cluster = {
   destroy_if_idle_for: '',
   max_age: '168h',
   firecracker_vm_slots: null,
+  block_private_egress: true,
   admin_token_last4: '9f3a',
   status: 'ready',
   version: 'v0.7.0',
@@ -98,6 +99,37 @@ describe('ClusterDetailPage settings', () => {
       idle_stop_minutes: 30,
     })
     expect(await screen.findByText(/every node needs/)).toBeInTheDocument()
+  })
+
+  it('sends block_private_egress false when private networks are allowed', async () => {
+    const calls = stubAPI({
+      'GET /v0/organizations': () => json(200, { data: [] }),
+      'GET /v0/clusters/eu-west': () => json(200, cluster),
+      'PATCH /v0/clusters/eu-west': () => json(200, { ...cluster, block_private_egress: false }),
+      ...profiles,
+    })
+    open()
+    expect(await screen.findByText('Blocked (default)')).toBeInTheDocument()
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit' }))
+    fireEvent.click(screen.getByText('Advanced'))
+    const box = await screen.findByRole('checkbox', { name: /Block private networks/ })
+    expect(box).toBeChecked()
+    fireEvent.click(box)
+    fireEvent.click(screen.getByRole('button', { name: 'Save settings' }))
+    await waitFor(() =>
+      expect(calls.find((call) => call.method === 'PATCH')?.body).toEqual({ block_private_egress: false }),
+    )
+  })
+
+  it('shows when a cluster allows private networks', async () => {
+    stubAPI({
+      'GET /v0/organizations': () => json(200, { data: [] }),
+      'GET /v0/clusters/eu-west': () => json(200, { ...cluster, block_private_egress: false }),
+      ...profiles,
+    })
+    open()
+    expect(await screen.findByText('Private networks')).toBeInTheDocument()
+    expect(screen.getByText('Allowed')).toBeInTheDocument()
   })
 
   it('clears the DNS profile with none', async () => {

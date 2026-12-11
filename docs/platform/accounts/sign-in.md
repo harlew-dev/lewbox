@@ -11,6 +11,8 @@ lewbox login https://lewbox.example.com
 
 It asks for your email and password, then saves the session as a **context** and makes it current. Every later command goes to that orchestrator.
 
+The orchestrator must be reachable from this machine. `lewbox serve` listens on `127.0.0.1:8080` by default; for other machines, put TLS in front of it or run it with `--listen :8080`. See [Run the orchestrator](../setup/run-the-orchestrator.md#start-it).
+
 ```bash
 lewbox whoami
 ```
@@ -26,7 +28,7 @@ Sessions last 30 days. `lewbox logout` ends the session and deletes the saved to
 
 ## In a browser
 
-The orchestrator also has a web console. Open `http://your-host:8080/` and sign in with the same email and password:
+The orchestrator also has a web console. Open `http://your-host:8080/` (or `http://localhost:8080/` on the orchestrator's own machine, by default) and sign in with the same email and password:
 
 ```text
 http://your-host:8080/

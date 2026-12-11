@@ -37,7 +37,7 @@ Lewbox re-runs AerolVM's pinned installer on this machine. AerolVM keeps the old
 
 | Flag | |
 |---|---|
-| `--aerolvm-version v0.7.3` | Move to a specific AerolVM version. Lewbox warns that it's untested |
+| `--aerolvm-version vX.Y.Z` | Move to a specific AerolVM version. Lewbox warns that it's untested |
 | `--aerolvm-version latest` | AerolVM's newest release, with the same warning |
 | `--from <dir>` | Take AerolVM's files from a local mirror instead of GitHub |
 
@@ -48,7 +48,7 @@ Lewbox re-runs AerolVM's pinned installer on this machine. AerolVM keeps the old
 
 ```bash
 lewbox cluster upgrade eu-west --check
-lewbox cluster upgrade eu-west --version v0.7.1 --allow-downtime --yes
+lewbox cluster upgrade eu-west --version vX.Y.Z --allow-downtime --yes
 ```
 
 `cluster upgrade` uses AerolVM's own rolling upgrade: it fetches the plan, shows it, and after you confirm it starts one node at a time. Running sandboxes keep running; each node's API is down for a few seconds. Lewbox's files (`/etc/sandboxd/lewbox.env`, the create policy and the systemd drop-in) are left in place.

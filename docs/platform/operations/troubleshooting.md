@@ -37,6 +37,8 @@ If `which` still finds nothing, check that the binary exists with `ls -l ~/.loca
 
 **``sudo -n true` failed``**: outside a terminal, `sudo` can't prompt for a password. Run `sudo -v` in a terminal first, or allow passwordless `sudo` for this user.
 
+**`wsl` fails**: see [Run on Windows (WSL2)](../setup/run-on-wsl.md).
+
 **`ports … are in use`**: something else listens on 21212, 443 or 7000–7003. Ports held by this machine's own `sandboxd` (on a re-run) are fine. Find the process with `sudo ss -ltnp 'sport = :443'` (or the port named). Lewbox can't bind 443 as a normal user, so for that port it looks in `/proc/net/tcp` for a listener; if it can't read that, it reports the port as in use.
 
 **`macOS isn't supported by lewbox install yet`**: use a Linux machine or VM for nodes. Only nodes need Linux and systemd.
@@ -51,7 +53,14 @@ If `which` still finds nothing, check that the binary exists with `ls -l ~/.loca
 
 ## Cluster checks
 
-**`admin_token` fails with 401**: identity mode is off on at least one node. Every node needs `SB_IDENTITY_ENABLED=true` ([Register an existing cluster](../clusters/register-an-existing-cluster.md#1-prepare-the-cluster)).
+**`admin_token` fails with 401**: one of two causes.
+
+- Identity mode is off on at least one node. Every node needs `SB_IDENTITY_ENABLED=true` ([Register an existing cluster](../clusters/register-an-existing-cluster.md#1-prepare-the-cluster)).
+- Identity mode is on everywhere, so the stored admin token was revoked or lost. Run `lewbox cluster repair` on a node of the cluster. It mints a new `lewbox-<slug>` token with that node's operator token, gives it to the orchestrator, and checks the cluster again. Sandbox keys keep working. For a cluster registered by URL, mint an admin token for team `*` yourself and run `printf '%s' "$TOKEN" | lewbox cluster set <slug> --admin-token-stdin`.
+
+**`node settings` fails with `block_private_egress is on; this node applied none`**: the cluster was registered before Lewbox [blocked private networks](../clusters/advanced-settings.md#private-networks) by default. Run `lewbox node configure` on each node it names.
+
+**`private_egress` fails**: a member runs AerolVM older than v0.7.0, which doesn't enforce the private-network block. [Update AerolVM](update.md) on the members it names.
 
 **`unreachable`**: the orchestrator can't reach the admin URL. Check `sandboxd` on that node, the URL, and the firewall between them.
 

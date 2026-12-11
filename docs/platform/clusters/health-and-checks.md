@@ -27,7 +27,7 @@ They run in this order. The first three are **required**: when you register a cl
 |---|---|---|
 | `health` | `GET /health` on the admin URL answers | Check the admin URL, and that `sandboxd` is running |
 | `version` | AerolVM is v0.6.13 or later | Upgrade AerolVM on every node |
-| `admin_token` | The token is an admin token for every team (`*`) | Check `SB_IDENTITY_ENABLED=true` on every node, and the token's role |
+| `admin_token` | The token is an admin token for every team (`*`) | Check `SB_IDENTITY_ENABLED=true` on every node, and the token's role. A 401 with identity on everywhere means the stored token was revoked or lost: run `lewbox cluster repair` on a node |
 | `members` | Every node the cluster lists is alive | Check `sandboxd` on the nodes it names |
 | `runtime` | Every node offers the cluster's runtime | Install the runtime there, or register the cluster with the other runtime |
 | `node certificates` | Every node that reports a certificate expiry has more than 14 days left | Renewal has failed; check `sandboxd`'s log on the node it names |
@@ -36,6 +36,7 @@ They run in this order. The first three are **required**: when you register a cl
 | `dns records` | The cluster's domain points at every live ingress member | Only present for a cluster with a domain and a DNS profile and `dns_records` on. Check the profile's token for DNS:Edit and its zone. See [DNS profiles](dns-profiles.md#the-records-lewbox-keeps) |
 | `node settings` | Every node has applied the cluster's storage, DNS and [advanced AerolVM settings](advanced-settings.md) | Run `lewbox node configure` on the nodes it names; the detail names each setting that differs |
 | `create policy` | Every node has applied the cluster's create policy, and the sandbox mirror holds no live sandbox of another runtime | Run `lewbox node configure` on the nodes it names, and destroy the sandboxes of the other runtime |
+| `private_egress` | Every member runs AerolVM v0.7.0 or later, which enforces the [private-network block](advanced-settings.md#private-networks). Only present while `block_private_egress` is on | Upgrade the members it names |
 
 The policy is the runtime guard customers can't bypass: their SDKs call the cluster directly, so Lewbox writes a create policy on every node that allows only the cluster's runtime ([What Lewbox changes](../reference/what-lewbox-changes.md#lewboxs-settings)). AerolVM has no API to read a node's policy back, so the check also looks at the sandbox mirror: a live sandbox whose runtime differs means a node let it through. A node shows as far behind as its last `lewbox node configure`; a node upgraded, joined before the policy existed, or dropped and re-added by the cluster is `outdated` until that command runs there.
 

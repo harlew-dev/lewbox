@@ -1,5 +1,6 @@
 import {
   Button,
+  Checkbox,
   Code,
   DescriptionDetails,
   DescriptionList,
@@ -107,7 +108,7 @@ export function ArchiveOptions({
 // message. Other fields keep the general error notice.
 const advancedFieldNames = new Set<string>([
   'docker_timeout', 'max_sandbox_cpu', 'max_sandbox_memory_mb', 'max_sandbox_disk_gb',
-  'idle_stop_minutes', 'destroy_if_idle_for', 'max_age', 'firecracker_vm_slots',
+  'idle_stop_minutes', 'destroy_if_idle_for', 'max_age', 'firecracker_vm_slots', 'block_private_egress',
 ])
 
 export function advancedFieldError(failure: unknown): { field: keyof AdvancedForm; message: string } | null {
@@ -128,6 +129,7 @@ export function advancedFormFromCluster(cluster: api.Cluster): AdvancedForm {
     destroy_if_idle_for: cluster.destroy_if_idle_for ?? '',
     max_age: cluster.max_age ?? '',
     firecracker_vm_slots: numberText(cluster.firecracker_vm_slots),
+    block_private_egress: cluster.block_private_egress ? 'on' : 'off',
   }
 }
 
@@ -161,6 +163,8 @@ export function advancedChanges(form: AdvancedForm, cluster: api.Cluster): api.C
   text('destroy_if_idle_for')
   text('max_age')
   if (cluster.runtime === 'firecracker') number('firecracker_vm_slots')
+  const block = form.block_private_egress === 'on'
+  if (block !== cluster.block_private_egress) changes.block_private_egress = block
   return changes
 }
 
@@ -176,6 +180,7 @@ export function advancedCreateInput(form: AdvancedForm, runtime: string) {
     destroy_if_idle_for?: string
     max_age?: string
     firecracker_vm_slots?: number
+    block_private_egress?: boolean
   } = {}
   if (trimmed(form.docker_timeout) !== '') input.docker_timeout = trimmed(form.docker_timeout)
   const number = (field: 'max_sandbox_cpu' | 'max_sandbox_memory_mb' | 'max_sandbox_disk_gb' | 'idle_stop_minutes' | 'firecracker_vm_slots') => {
@@ -191,6 +196,7 @@ export function advancedCreateInput(form: AdvancedForm, runtime: string) {
   if (trimmed(form.destroy_if_idle_for) !== '') input.destroy_if_idle_for = trimmed(form.destroy_if_idle_for)
   if (trimmed(form.max_age) !== '') input.max_age = trimmed(form.max_age)
   if (runtime === 'firecracker') number('firecracker_vm_slots')
+  if (form.block_private_egress === 'off') input.block_private_egress = false
   return input
 }
 
@@ -337,6 +343,17 @@ export function AdvancedFields({
           )}
         </Field>
       )}
+      <div className="sm:col-span-2">
+        <Checkbox
+          checked={form.block_private_egress === 'on'}
+          onChange={(checked) => onChange('block_private_egress', checked ? 'on' : 'off')}
+          disabled={disabled}
+          description="Sandboxes can’t reach private, link-local or CGNAT addresses, even if a workspace’s egress policy allows them. The node’s DNS servers stay reachable. Turn it off only when sandboxes must reach internal services."
+        >
+          Block private networks
+        </Checkbox>
+        {errors?.block_private_egress && <ErrorMessage>{errors.block_private_egress}</ErrorMessage>}
+      </div>
     </div>
   )
 }
@@ -427,6 +444,8 @@ export function ClusterSettings({
             <DescriptionDetails>{cluster.firecracker_vm_slots ?? '256 (default)'}</DescriptionDetails>
           </>
         )}
+        <DescriptionTerm>Private networks</DescriptionTerm>
+        <DescriptionDetails>{cluster.block_private_egress ? 'Blocked (default)' : 'Allowed'}</DescriptionDetails>
       </DescriptionList>
     </>
   )

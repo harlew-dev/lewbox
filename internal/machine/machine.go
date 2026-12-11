@@ -8,9 +8,11 @@ package machine
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"fmt"
 	"io"
 	"os/exec"
+	"regexp"
 	"strings"
 )
 
@@ -126,11 +128,29 @@ func (r *ExecRunner) command(ctx context.Context, cmd Cmd) *exec.Cmd {
 	return exec.CommandContext(ctx, name, args...)
 }
 
-// MaskLine replaces known secrets with ****** and rewrites a PAT line so the
-// token it prints never reaches the terminal or a log file.
+// joinTokenPattern is AerolVM's join token, <id>.<secret>. sandboxd init
+// prints one Lewbox may not know (an older Lewbox's init, or a re-run that
+// registers its tokens again), so anything of that shape is masked.
+var joinTokenPattern = regexp.MustCompile(`\b[a-z0-9]{6}\.[a-z0-9]{32}\b`)
+
+// pipedJoin marks the join line sandboxd init prints: `curl … | sudo bash
+// -s -- join …`. Lewbox never pipes a download into a shell, so the line is
+// replaced with the Lewbox command that joins a node.
+const pipedJoin = "| sudo bash -s -- join"
+
+// JoinHint replaces AerolVM's piped join line in printed output.
+const JoinHint = "(Lewbox: join another node with `lewbox node add <name> --cluster <slug>`, which verifies the installer)"
+
+// MaskLine replaces known secrets and anything shaped like a join token with
+// ******, rewrites a PAT line so the token it prints never reaches the
+// terminal or a log file, and replaces AerolVM's piped join line.
 func MaskLine(line string, secrets []string) string {
 	if strings.HasPrefix(line, "PAT token:") {
 		return "PAT token: " + Mask
+	}
+	if strings.Contains(line, pipedJoin) {
+		indent := line[:len(line)-len(strings.TrimLeft(line, " \t"))]
+		return indent + JoinHint
 	}
 	for _, secret := range secrets {
 		if secret == "" {
@@ -138,7 +158,35 @@ func MaskLine(line string, secrets []string) string {
 		}
 		line = strings.ReplaceAll(line, secret, Mask)
 	}
-	return line
+	return joinTokenPattern.ReplaceAllString(line, Mask)
+}
+
+// NewJoinToken returns a fresh AerolVM join token, <6 of [a-z0-9]>.<32 of
+// [a-z0-9]>, for sandboxd init's --token: init then registers a token Lewbox
+// chose, so it is masked like any other secret and expires when Lewbox says.
+func NewJoinToken() (string, error) {
+	const alphabet = "abcdefghijklmnopqrstuvwxyz0123456789"
+	buf := make([]byte, 6+32)
+	if _, err := rand.Read(buf); err != nil {
+		return "", err
+	}
+	out := make([]byte, 0, 6+1+32)
+	for i, b := range buf {
+		if i == 6 {
+			out = append(out, '.')
+		}
+		// 252 is the largest multiple of 36 under 256: redraw above it so
+		// every character is equally likely.
+		for b >= 252 {
+			var one [1]byte
+			if _, err := rand.Read(one[:]); err != nil {
+				return "", err
+			}
+			b = one[0]
+		}
+		out = append(out, alphabet[b%36])
+	}
+	return string(out), nil
 }
 
 // maskWriter masks output line by line. A line is only written once its

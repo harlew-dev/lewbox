@@ -90,18 +90,20 @@ make release VERSION=vX.Y.Z      # builds web/dist, then release/: both binaries
 cat release/release.json         # {"version":"vX.Y.Z","aerolvm_version":"<PinnedVersion>"}
 (cd release && sha256sum -c checksums.txt)
 ./release/lewbox_linux_amd64 version    # must print vX.Y.Z
-ls release                       # exactly: checksums.txt lewbox_linux_amd64 lewbox_linux_arm64 release.json
+ls release                       # exactly: checksums.txt install.sh lewbox_linux_amd64 lewbox_linux_arm64 release.json
 ```
 
 `make release` deletes `release/`, so keep the notes file elsewhere.
 
 ## Publish
 
-GitHub release assets, exactly these four:
+GitHub release assets, exactly these five:
 
 ```bash
-release/lewbox_linux_amd64 release/lewbox_linux_arm64 release/release.json release/checksums.txt
+release/lewbox_linux_amd64 release/lewbox_linux_arm64 release/install.sh release/release.json release/checksums.txt
 ```
+
+`release/install.sh` is the repo's `install.sh` with `LEWBOX_VERSION` defaulting to this release, listed in `checksums.txt`. It lets an operator pin the installer script itself: `https://github.com/harlew-dev/lewbox/releases/download/vX.Y.Z/install.sh`.
 
 No registry: the GitHub release is the only place Lewbox is published.
 

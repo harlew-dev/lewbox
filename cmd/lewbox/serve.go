@@ -46,9 +46,9 @@ type serveOptions struct {
 
 func addServeFlags(cmd *cobra.Command, o *serveOptions) {
 	cmd.Flags().IntVar(&o.port, "port", envInt("LEWBOX_PORT", 8080),
-		"listen on all interfaces on this port (env LEWBOX_PORT)")
+		"listen on every interface on this port (env LEWBOX_PORT; without it or --listen, 127.0.0.1:8080)")
 	cmd.Flags().StringVar(&o.listen, "listen", "",
-		"the whole listen address, e.g. 127.0.0.1:8080 (env LEWBOX_LISTEN; default :8080)")
+		"the whole listen address, e.g. :8080 for every interface (env LEWBOX_LISTEN; default 127.0.0.1:8080)")
 	cmd.Flags().DurationVar(&o.interval, "check-interval", envDuration("LEWBOX_CHECK_INTERVAL", 60*time.Second),
 		"how often to check every cluster; 0 disables (env LEWBOX_CHECK_INTERVAL)")
 	cmd.Flags().DurationVar(&o.syncInterval, "sync-interval", envDuration("LEWBOX_SYNC_INTERVAL", 15*time.Second),
@@ -118,7 +118,10 @@ func (o *serveOptions) secureCookies() (bool, error) {
 }
 
 // addr resolves --listen, --port and their environment fallbacks. Passing
-// both flags is an error.
+// both flags is an error. With none of them set it listens on 127.0.0.1
+// only: the server speaks plain HTTP, so other interfaces are an explicit
+// choice (--port or LEWBOX_PORT, which keep meaning every interface, or
+// --listen).
 func (o *serveOptions) addr(cmd *cobra.Command) (string, error) {
 	portSet := cmd.Flags().Changed("port")
 	listenSet := cmd.Flags().Changed("listen")
@@ -132,9 +135,31 @@ func (o *serveOptions) addr(cmd *cobra.Command) (string, error) {
 		return fmt.Sprintf(":%d", o.port), nil
 	case os.Getenv("LEWBOX_LISTEN") != "":
 		return os.Getenv("LEWBOX_LISTEN"), nil
-	default:
+	case os.Getenv("LEWBOX_PORT") != "":
 		return fmt.Sprintf(":%d", o.port), nil
+	default:
+		return net.JoinHostPort("127.0.0.1", strconv.Itoa(o.port)), nil
 	}
+}
+
+// exposedWarning is the warning for serving plain HTTP beyond this machine,
+// or "" when addr is loopback only or a trusted proxy (which terminates TLS)
+// is configured.
+func exposedWarning(addr string, proxies []netip.Prefix) string {
+	if len(proxies) > 0 {
+		return ""
+	}
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil {
+		return ""
+	}
+	if host == "localhost" {
+		return ""
+	}
+	if ip, err := netip.ParseAddr(host); err == nil && ip.Unmap().IsLoopback() {
+		return ""
+	}
+	return fmt.Sprintf("Warning: serving plain HTTP on %s, beyond this machine. Sign-ins and tokens cross the network unencrypted: put TLS in front (see Run in production) and pass --trusted-proxy, or listen on 127.0.0.1.", addr)
 }
 
 // newOrchestratorCmd serves when run bare and has serve/status subcommands.
@@ -203,6 +228,9 @@ func (a *app) runServe(cmd *cobra.Command, o *serveOptions) error {
 	if err != nil {
 		return err
 	}
+	if warning := exposedWarning(addr, proxies); warning != "" {
+		fmt.Fprintln(a.stderr, warning)
+	}
 	// Every server log line is scrubbed, including the background loops'.
 	log := logsafe.WrapLogger(slog.New(slog.NewJSONHandler(a.stderr, nil)))
 	ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
@@ -248,7 +276,10 @@ func (a *app) runServe(cmd *cobra.Command, o *serveOptions) error {
 		httpapi.WithTrustedProxies(proxies),
 		httpapi.WithDocs(consumerDocs),
 		httpapi.WithPlatform(platformDocs),
-	), dist), log)
+	), dist,
+		webui.Book{Prefix: "/docs", Site: consumerDocs},
+		webui.Book{Prefix: "/platform", Site: platformDocs},
+	), log)
 }
 
 // startArchives runs the archiver in the background until ctx ends.

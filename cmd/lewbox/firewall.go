@@ -112,8 +112,14 @@ func (a *app) runFirewallEnable(ctx context.Context, cmd *cobra.Command, o *fire
 		return preconditionError("AerolVM's sandbox network rules aren't loaded on this machine; start sandboxd (lewbox node add) and run this again")
 	}
 
+	// A loopback install (local mode, or a public host of 127.0.0.1) has
+	// nothing for other machines: it gets local mode's rules.
+	mode := state.Mode
+	if state.LoopbackOnly() {
+		mode = machine.ModeLocal
+	}
 	peers := givenPeers
-	if state.Mode != machine.ModeLocal {
+	if mode != machine.ModeLocal {
 		peers, err = a.clusterPeers(ctx, read, state, givenPeers)
 		if err != nil {
 			return err
@@ -121,7 +127,7 @@ func (a *app) runFirewallEnable(ctx context.Context, cmd *cobra.Command, o *fire
 	}
 
 	wanted := machine.NodeFirewall{
-		Mode:     state.Mode,
+		Mode:     mode,
 		SSHPorts: sshPorts,
 		Peers:    peers,
 		Guard:    guard,

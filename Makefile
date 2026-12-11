@@ -84,7 +84,7 @@ update-ui: ## Re-vendor @harlew-dev/ui from the UI_DIR checkout and update the l
 		echo "vendored web/vendor/$$name"; \
 		cd web && npm install "@harlew-dev/ui@file:vendor/$$name"
 
-release: web ## Build the assets `lewbox update` reads (binaries, release.json, checksums.txt) into release/. Set VERSION=vX.Y.Z.
+release: web ## Build the release assets (binaries, install.sh, release.json, checksums.txt) into release/. Set VERSION=vX.Y.Z.
 	@[[ "$(VERSION)" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$$ ]] || { echo "release: set VERSION=vX.Y.Z (got $(VERSION))"; exit 1; }
 	rm -rf release && mkdir -p release
 	@for arch in amd64 arm64; do \
@@ -94,7 +94,10 @@ release: web ## Build the assets `lewbox update` reads (binaries, release.json, 
 	@aerolvm=$$(sed -n 's/^[[:space:]]*PinnedVersion = "\(v[^"]*\)"/\1/p' internal/aerolvm/release.go); \
 		test -n "$$aerolvm" || { echo "release: no PinnedVersion in internal/aerolvm/release.go"; exit 1; }; \
 		printf '{"version":"%s","aerolvm_version":"%s"}\n' "$(VERSION)" "$$aerolvm" > release/release.json
-	cd release && sha256sum lewbox_linux_* > checksums.txt && cat release.json checksums.txt
+	@# The release's own install.sh installs that release unless LEWBOX_VERSION says otherwise.
+	awk -v v="$(VERSION:v%=%)" '{ print } $$0 == "set -eu" { print ": \"$${LEWBOX_VERSION:=" v "}\" # this copy installs its own release" }' install.sh > release/install.sh
+	grep -qF ': "$${LEWBOX_VERSION:=$(VERSION:v%=%)}"' release/install.sh || { echo "release: could not stamp install.sh"; exit 1; }
+	cd release && sha256sum lewbox_linux_* install.sh > checksums.txt && cat release.json checksums.txt
 
 clean: ## Remove bin/ and built web console files, keeping web/dist/.gitkeep.
 	rm -rf bin release

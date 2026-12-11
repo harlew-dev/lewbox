@@ -420,6 +420,31 @@ func TestClusterSet(t *testing.T) {
 	}
 	e.sameError([]string{"cluster", "set", "eu-west", "--max-sandbox-cpu", "0.5"},
 		"PATCH", "/v0/clusters/eu-west", `{"max_sandbox_cpu":0.5}`, 422)
+
+	// The private-network guard is on by default and can be turned off.
+	if !strings.Contains(out, `"block_private_egress":true`) {
+		t.Errorf("a new cluster does not block private egress: %s", out)
+	}
+	out = e.same([]string{"cluster", "set", "eu-west", "--block-private-egress=false"},
+		"PATCH", "/v0/clusters/eu-west", `{"block_private_egress":false}`, 200)
+	if !strings.Contains(out, `"block_private_egress":false`) {
+		t.Errorf("guard off = %s", out)
+	}
+
+	// A replacement admin token: a bad one is refused the same way by both
+	// entry points, and a good one is stored (only its last four show).
+	_, errOut, code := e.cliIn("avm_not_a_real_token\n", "cluster", "set", "eu-west", "--admin-token-stdin")
+	status, body := e.http("PATCH", "/v0/clusters/eu-west", `{"admin_token":"avm_not_a_real_token"}`)
+	if code != 1 || status != 422 || strings.TrimSpace(errOut) != strings.TrimSpace(body) {
+		t.Errorf("bad admin token: exit %d stderr %s; status %d body %s", code, errOut, status, body)
+	}
+	if strings.Contains(errOut, "avm_not_a_real_token") {
+		t.Errorf("the error echoes the token: %s", errOut)
+	}
+	out, errOut, code = e.cliIn(token+"\n", "cluster", "set", "eu-west", "--admin-token-stdin")
+	if code != 0 || !strings.Contains(out, `"admin_token_last4":"`+token[len(token)-4:]+`"`) || strings.Contains(out, token) {
+		t.Errorf("admin token: exit %d stdout %s stderr %s", code, out, errOut)
+	}
 }
 
 func TestClusters(t *testing.T) {

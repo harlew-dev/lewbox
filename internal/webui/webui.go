@@ -3,12 +3,24 @@
 package webui
 
 import (
+	"bytes"
 	"encoding/json"
+	"html"
 	"io/fs"
 	"net/http"
 	"path"
 	"strings"
+
+	"github.com/harlew-dev/lewbox/internal/docs"
 )
+
+// Book is a documentation book the console renders under Prefix, such as
+// /platform. Its pages are also written into the HTML of their URLs, so a
+// reader without JavaScript (curl, a search engine, an AI tool) gets the text.
+type Book struct {
+	Prefix string
+	Site   *docs.Site
+}
 
 // contentSecurityPolicy is sent with every HTML response. The console is
 // served from this origin, so nothing but 'self' is needed.
@@ -32,7 +44,7 @@ const notBuiltPage = `<!doctype html>
 
 // Handler serves the API under /v0, files from dist, and index.html for every
 // other GET so the single-page app can own its routes.
-func Handler(api http.Handler, dist fs.FS) http.Handler {
+func Handler(api http.Handler, dist fs.FS, books ...Book) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		header := w.Header()
 		header.Set("X-Content-Type-Options", "nosniff")
@@ -80,12 +92,12 @@ func Handler(api http.Handler, dist fs.FS) http.Handler {
 			writeError(w, http.StatusNotFound, "not_found", "no such asset")
 			return
 		}
-		serveIndex(w, r, dist)
+		serveIndex(w, r, dist, books)
 	})
 }
 
 // serveIndex serves the single-page app's entry point.
-func serveIndex(w http.ResponseWriter, r *http.Request, dist fs.FS) {
+func serveIndex(w http.ResponseWriter, r *http.Request, dist fs.FS, books []Book) {
 	header := w.Header()
 	header.Set("Content-Type", "text/html; charset=utf-8")
 	header.Set("Cache-Control", "no-cache")
@@ -95,6 +107,7 @@ func serveIndex(w http.ResponseWriter, r *http.Request, dist fs.FS) {
 	if err != nil {
 		index = []byte(notBuiltPage)
 	}
+	index = withDocsPage(index, r.URL.Path, books)
 	w.WriteHeader(http.StatusOK)
 	if r.Method == http.MethodHead {
 		return
@@ -116,4 +129,48 @@ func writeError(w http.ResponseWriter, status int, code, message string) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(errorBody{Error: errorDetail{Code: code, Message: message}})
+}
+
+// withDocsPage writes a docs page into index.html when urlPath is one: its
+// title in <title>, its description, and a <noscript> copy of the page and
+// the book's links. The console replaces it all when JavaScript runs. Every
+// value is escaped; the markdown is shown as text, not rendered.
+func withDocsPage(index []byte, urlPath string, books []Book) []byte {
+	for _, book := range books {
+		if book.Site == nil {
+			continue
+		}
+		rest, ok := strings.CutPrefix(urlPath, book.Prefix)
+		if !ok || (rest != "" && !strings.HasPrefix(rest, "/")) {
+			continue
+		}
+		page, ok := book.Site.Page(rest)
+		if !ok {
+			return index
+		}
+		var head strings.Builder
+		head.WriteString("<title>" + html.EscapeString(page.Title) + " · Lewbox</title>")
+		if page.Description != "" {
+			head.WriteString(`<meta name="description" content="` + html.EscapeString(page.Description) + `">`)
+		}
+		var body strings.Builder
+		body.WriteString("<noscript><main><h1>" + html.EscapeString(page.Title) + "</h1>")
+		if page.Description != "" {
+			body.WriteString("<p>" + html.EscapeString(page.Description) + "</p>")
+		}
+		body.WriteString(`<pre style="white-space:pre-wrap">` + html.EscapeString(page.Markdown) + "</pre><nav><ul>")
+		for _, group := range book.Site.Nav().Groups {
+			for _, item := range group.Items {
+				if item.Path == "" && item.External != "" {
+					continue
+				}
+				href := strings.TrimRight(book.Prefix+"/"+item.Path, "/")
+				body.WriteString(`<li><a href="` + html.EscapeString(href) + `">` + html.EscapeString(item.Title) + "</a></li>")
+			}
+		}
+		body.WriteString("</ul></nav></main></noscript>")
+		out := bytes.Replace(index, []byte("<title>Lewbox</title>"), []byte(head.String()), 1)
+		return bytes.Replace(out, []byte("</body>"), []byte(body.String()+"</body>"), 1)
+	}
+	return index
 }

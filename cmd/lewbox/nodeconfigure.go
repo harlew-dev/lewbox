@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"os"
+	"reflect"
 	"strings"
 	"time"
 
@@ -182,9 +183,12 @@ func (a *app) configureNode(ctx context.Context, b backend.Backend, state *machi
 	if settings.Runtime == "" {
 		settings.Runtime = state.Runtime
 	}
-	files := machineNodeFiles(settings, state.Mode)
+	files := machineNodeFiles(settings, *state)
 	if dryRun {
 		a.say("  → would write %s and %s", machine.CreatePolicyFile, machine.EnvironmentFile)
+	} else if a.applied != nil && reflect.DeepEqual(*a.applied, files) {
+		// node add applied exactly these files a moment ago: a second pass
+		// would only read them back.
 	} else {
 		changed, err := a.applySettings(ctx, runner, files)
 		if err != nil {

@@ -41,6 +41,28 @@ On a machine that will run the orchestrator as a service, this login user is sep
 
 In a terminal, `sudo` asks for the password once per command. Scripts have no terminal, so for those allow passwordless `sudo`: `echo 'lewbox ALL=(ALL) NOPASSWD:ALL' | sudo tee /etc/sudoers.d/90-lewbox`.
 
+### Sudo only while Lewbox works
+
+On a hardened host you may not want a user with lasting `sudo`. Give a dedicated user passwordless `sudo` only while Lewbox changes the machine, then take it away. As root:
+
+1. Allow it, and check the file before it counts:
+
+   ```bash
+   echo 'lewbox ALL=(root) NOPASSWD: ALL' > /etc/sudoers.d/90-lewbox
+   chmod 440 /etc/sudoers.d/90-lewbox
+   visudo -cf /etc/sudoers.d/90-lewbox
+   ```
+
+2. As `lewbox`, run `lewbox install`, `lewbox node add`, and later `lewbox update` or `lewbox node configure`.
+
+3. Remove it:
+
+   ```bash
+   rm /etc/sudoers.d/90-lewbox
+   ```
+
+Lewbox prints every privileged command before it runs it, and `lewbox install --dry-run` and `lewbox node configure --dry-run` print them all without running anything, so you can review them first. [What Lewbox changes on a machine](../reference/what-lewbox-changes.md) lists every one. `lewbox node configure`, `lewbox update` and `lewbox cluster repair` need `sudo` again later, so put the file back for those.
+
 > [!NOTE]
 > To run as root anyway, put the variable on the same command: `LEWBOX_ALLOW_ROOT=1 lewbox install …`. `LEWBOX_ALLOW_ROOT=1 && lewbox install …` doesn't work: `&&` makes it a separate command, so `lewbox` never sees it.
 
@@ -57,18 +79,28 @@ It installs to `~/.local/bin`. If that folder isn't on your `PATH`, it adds `exp
 | Setting | Default | Change it |
 |---|---|---|
 | Install folder | `~/.local/bin` | `LEWBOX_INSTALL_DIR=/path` |
-| A specific release | latest | `LEWBOX_VERSION=0.5.0` (or `v0.5.0`) |
+| A specific release | latest | `LEWBOX_VERSION=0.5.1` (or `v0.5.1`) |
 | Release base URL | GitHub | `LEWBOX_RELEASE_URL=https://…` (a mirror) |
 
 Put a setting before `sh`:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/harlew-dev/lewbox/main/install.sh | LEWBOX_VERSION=0.5.0 sh
+curl -fsSL https://raw.githubusercontent.com/harlew-dev/lewbox/main/install.sh | LEWBOX_VERSION=0.5.1 sh
 ```
 
 To run it as root anyway, put `LEWBOX_ALLOW_ROOT=1` before `sh` the same way.
 
 It needs `curl` or `wget`, and `sha256sum` or `shasum`. It refuses to install if the checksum doesn't match or `checksums.txt` has no line for the binary.
+
+### Pin the script to a release
+
+From the next release on, each GitHub release also carries its own `install.sh`, listed in its `checksums.txt`. That copy installs its own release unless `LEWBOX_VERSION` says otherwise, so the script itself is pinned, not just the binary:
+
+```bash
+curl -fsSL https://github.com/harlew-dev/lewbox/releases/download/vX.Y.Z/install.sh | sh
+```
+
+Older releases don't have it: for those, use the `main` one-liner with `LEWBOX_VERSION`.
 
 ## Other ways to install
 
@@ -91,7 +123,7 @@ sha256sum --check --ignore-missing checksums.txt     # must print lewbox_linux_�
 install -D -m 755 "lewbox_linux_$ARCH" ~/.local/bin/lewbox
 ```
 
-For a specific release, use `https://github.com/harlew-dev/lewbox/releases/download/v0.5.0` as `base`.
+For a specific release, use `https://github.com/harlew-dev/lewbox/releases/download/v0.5.1` as `base`.
 
 Then keep `~/.local/bin` on your `PATH` and check that it runs:
 

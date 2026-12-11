@@ -22,13 +22,34 @@ func nodeSettingsFixture(t *testing.T) (*Service, *objstoretest.Fake) {
 func ptrString(s string) *string { return &s }
 
 // reportPolicy marks every node of a cluster as having applied its create
-// policy, so tests about other checks do not trip over it.
+// policy and, unless it reported its own, the default advanced settings
+// (private egress blocked), so tests about other checks do not trip over
+// them.
 func reportPolicy(t *testing.T, s *Service, clusterID, runtime string) {
 	t.Helper()
 	if _, err := s.database.ExecContext(context.Background(),
-		`UPDATE nodes SET settings_policy_runtime = ? WHERE cluster_id = ?`, runtime, clusterID); err != nil {
+		`UPDATE nodes SET settings_policy_runtime = ?, settings_advanced = COALESCE(settings_advanced, ?) WHERE cluster_id = ?`,
+		runtime, defaultAdvancedJSON(t), clusterID); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// defaultAdvancedJSON is what a node that applied the default advanced
+// settings reports.
+func defaultAdvancedJSON(t *testing.T) string {
+	t.Helper()
+	raw, err := json.Marshal(DefaultAdvancedSettings())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(raw)
+}
+
+// appliedDefaults is the Advanced field of a report from a node that applied
+// the default advanced settings.
+func appliedDefaults() *AdvancedSettings {
+	d := DefaultAdvancedSettings()
+	return &d
 }
 
 func TestClusterNodeSettings(t *testing.T) {
@@ -201,6 +222,7 @@ func TestReportNodeSettingsAndOutdated(t *testing.T) {
 
 	reported, err := s.ReportNodeSettings(localCtx(), "node-a", ReportNodeSettingsRequest{
 		StorageProfile: ptrString("s3-main"), StorageVersion: 1, PolicyRuntime: ptrString("docker"),
+		Advanced: appliedDefaults(),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -229,6 +251,7 @@ func TestReportNodeSettingsAndOutdated(t *testing.T) {
 	createStorageProfile(t, s, newStorageProfileRequest(storage, "s3-old"))
 	node, err = s.ReportNodeSettings(localCtx(), "node-a", ReportNodeSettingsRequest{
 		StorageProfile: ptrString("s3-old"), StorageVersion: 1, PolicyRuntime: ptrString("docker"),
+		Advanced: appliedDefaults(),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -292,6 +315,7 @@ func TestNodeSettingsDNSErrors(t *testing.T) {
 
 	node, err = s.ReportNodeSettings(localCtx(), "node-a", ReportNodeSettingsRequest{
 		DNSProfile: ptrString("cf-prod"), DNSVersion: 1, PolicyRuntime: ptrString("docker"),
+		Advanced: appliedDefaults(),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -356,6 +380,7 @@ func TestNodeSettingsCheck(t *testing.T) {
 	for _, name := range []string{"node-a", "node-b"} {
 		if _, err := s.ReportNodeSettings(localCtx(), name, ReportNodeSettingsRequest{
 			StorageProfile: ptrString("s3-main"), StorageVersion: 1, PolicyRuntime: ptrString("docker"),
+			Advanced: appliedDefaults(),
 		}); err != nil {
 			t.Fatal(err)
 		}
@@ -389,6 +414,7 @@ func TestNodeCreatePolicyOutdated(t *testing.T) {
 
 	node, err = s.ReportNodeSettings(localCtx(), "node-a", ReportNodeSettingsRequest{
 		PolicyRuntime: ptrString("firecracker"),
+		Advanced:      appliedDefaults(),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -400,12 +426,14 @@ func TestNodeCreatePolicyOutdated(t *testing.T) {
 
 	if _, err := s.ReportNodeSettings(localCtx(), "node-a", ReportNodeSettingsRequest{
 		PolicyRuntime: ptrString("gvisor"),
+		Advanced:      appliedDefaults(),
 	}); err == nil {
 		t.Error("an unknown policy runtime was accepted")
 	}
 
 	node, err = s.ReportNodeSettings(localCtx(), "node-a", ReportNodeSettingsRequest{
 		PolicyRuntime: ptrString("docker"),
+		Advanced:      appliedDefaults(),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -464,6 +492,7 @@ func TestCreatePolicyCheck(t *testing.T) {
 	for _, name := range []string{"node-a", "node-b"} {
 		if _, err := s.ReportNodeSettings(localCtx(), name, ReportNodeSettingsRequest{
 			PolicyRuntime: ptrString("docker"),
+			Advanced:      appliedDefaults(),
 		}); err != nil {
 			t.Fatal(err)
 		}
@@ -516,7 +545,12 @@ func TestNodeSettingsCheckOmittedWithoutStorage(t *testing.T) {
 	s, _ := nodeSettingsFixture(t)
 	fake := newClusterFake(t)
 	setMembers(fake, "node-a")
-	if _, err := s.AddCluster(localCtx(), clusterRequest(fake, "lab")); err != nil {
+	// Private egress blocked is the default, and nodes that predate it do
+	// not have it, so only a cluster that turns it off asks for nothing.
+	req := clusterRequest(fake, "lab")
+	off := false
+	req.BlockPrivateEgress = &off
+	if _, err := s.AddCluster(localCtx(), req); err != nil {
 		t.Fatal(err)
 	}
 	detail, err := s.CheckCluster(localCtx(), "lab")
@@ -525,5 +559,20 @@ func TestNodeSettingsCheckOmittedWithoutStorage(t *testing.T) {
 	}
 	if _, ok := findCheck(detail.Checks, "node settings"); ok {
 		t.Error("the node settings check is present without storage")
+	}
+
+	// With the default, a node that reported nothing is outdated.
+	fake2 := newClusterFake(t)
+	setMembers(fake2, "node-b")
+	if _, err := s.AddCluster(localCtx(), clusterRequest(fake2, "lab2")); err != nil {
+		t.Fatal(err)
+	}
+	detail, err = s.CheckCluster(localCtx(), "lab2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	check, ok := findCheck(detail.Checks, "node settings")
+	if !ok || check.OK || !strings.Contains(check.Detail, "block_private_egress is on; this node applied none") {
+		t.Errorf("node settings check with the default = %+v, %v", check, ok)
 	}
 }

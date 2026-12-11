@@ -8,6 +8,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"runtime"
 	"strconv"
@@ -29,6 +30,10 @@ type Env struct {
 	Run             func(ctx context.Context, cmd Cmd) error
 	Terminal        bool
 	SandboxdRunning func(ctx context.Context) bool
+	// ReadFile and InterfaceNets read /proc and the host's networks, for
+	// the WSL check. Nil skips that check.
+	ReadFile      func(name string) ([]byte, error)
+	InterfaceNets func() ([]netip.Prefix, error)
 }
 
 // DefaultEnv reads the real machine.
@@ -38,6 +43,20 @@ func DefaultEnv() Env {
 		Listen:       net.Listen,
 		TCPListening: procTCPListening,
 		Stat:         os.Stat,
+		ReadFile:     os.ReadFile,
+		InterfaceNets: func() ([]netip.Prefix, error) {
+			addrs, err := net.InterfaceAddrs()
+			if err != nil {
+				return nil, err
+			}
+			var out []netip.Prefix
+			for _, a := range addrs {
+				if p, err := netip.ParsePrefix(a.String()); err == nil {
+					out = append(out, p.Masked())
+				}
+			}
+			return out, nil
+		},
 		Run: func(ctx context.Context, cmd Cmd) error {
 			return (&ExecRunner{Stdout: io.Discard, Stderr: io.Discard}).Run(ctx, cmd)
 		},
@@ -62,6 +81,7 @@ type CheckOptions struct {
 	Mode          string
 	Runtime       string
 	Domain        string
+	PublicHost    string
 	DNSTokenStdin bool
 	DNSProfile    bool // a DNS profile supplies the Cloudflare token
 }
@@ -79,10 +99,13 @@ func Check(ctx context.Context, env Env, opts CheckOptions) []service.Check {
 	if opts.Runtime == "firecracker" {
 		checks = append(checks, checkKVM(env))
 	}
+	if check, ok := checkWSL(env, opts); ok {
+		checks = append(checks, check)
+	}
 	if opts.Runtime == "firecracker" && opts.Mode == ModeLocal {
 		checks = append(checks, service.Check{
 			Name:   "runtime",
-			Detail: "firecracker needs a cluster and cannot be used with --mode local; use --runtime docker here",
+			Detail: "firecracker needs a cluster and cannot be used with --mode local; for one machine, add --public-host 127.0.0.1 to start a one-node cluster, or use --runtime docker",
 		})
 	}
 	checks = append(checks, checkPorts(ctx, env, opts))
@@ -286,4 +309,50 @@ func Failed(checks []service.Check) (service.Check, bool) {
 		}
 	}
 	return service.Check{}, false
+}
+
+// firecrackerTapCIDR is AerolVM's default Firecracker TAP network
+// (SB_FIRECRACKER_TAP_BASE_CIDR).
+var firecrackerTapCIDR = netip.MustParsePrefix("172.16.0.0/20")
+
+// isWSL reports whether this is Windows Subsystem for Linux.
+func isWSL(env Env) bool {
+	if env.ReadFile == nil {
+		return false
+	}
+	for _, path := range []string{"/proc/sys/kernel/osrelease", "/proc/version"} {
+		if b, err := env.ReadFile(path); err == nil && strings.Contains(strings.ToLower(string(b)), "microsoft") {
+			return true
+		}
+	}
+	return false
+}
+
+// checkWSL covers what WSL 2 needs, and reports nothing elsewhere: systemd
+// (sandboxd is a systemd service), a Firecracker network that doesn't
+// collide with the one WSL picked at boot, and a note that WSL's address
+// changes on every restart.
+func checkWSL(env Env, opts CheckOptions) (service.Check, bool) {
+	if !isWSL(env) {
+		return service.Check{}, false
+	}
+	if _, err := env.Stat("/run/systemd/system"); err != nil {
+		return service.Check{Name: "wsl", Detail: "WSL is running without systemd, which sandboxd needs: add [boot] systemd=true to /etc/wsl.conf, run wsl --shutdown in Windows, and open WSL again"}, true
+	}
+	if opts.Runtime == "firecracker" && env.InterfaceNets != nil {
+		if nets, err := env.InterfaceNets(); err == nil {
+			for _, n := range nets {
+				if n.Addr().Is4() && !n.Addr().IsLoopback() && n.Overlaps(firecrackerTapCIDR) {
+					return service.Check{Name: "wsl", Detail: fmt.Sprintf("WSL's network %s overlaps Firecracker's %s: run wsl --shutdown in Windows so WSL picks another subnet, then try again", n, firecrackerTapCIDR)}, true
+				}
+			}
+		}
+	}
+	detail := "WSL 2 with systemd"
+	if opts.Mode == ModePublicHost {
+		if ip, err := netip.ParseAddr(opts.PublicHost); err != nil || !ip.IsLoopback() {
+			detail += "; note: WSL's address changes on every restart, so a cluster advertised at it breaks then. For one machine, use --public-host 127.0.0.1"
+		}
+	}
+	return service.Check{Name: "wsl", OK: true, Detail: detail}, true
 }

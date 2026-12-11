@@ -125,6 +125,7 @@ func (a *app) runInstall(cmd *cobra.Command, o *installOptions, passthrough []st
 		Mode:          mode,
 		Runtime:       o.runtime,
 		Domain:        o.domain,
+		PublicHost:    o.publicHost,
 		DNSTokenStdin: o.dnsStdin,
 		DNSProfile:    o.dnsProfile != "",
 	})

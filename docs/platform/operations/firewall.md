@@ -38,7 +38,7 @@ The question only appears when ufw already has rules that Lewbox wouldn't set. A
 | 21212/TCP | your private network only | domain mode | AerolVM's API between nodes |
 | AerolVM's sandbox ports | the sandbox network | always | See below |
 
-Local mode listens on `127.0.0.1` only, so it gets SSH and the sandbox rules.
+Local mode binds AerolVM's API, SSH gateway and cluster ports to `127.0.0.1`, so it gets only SSH and the sandbox rules. A public host of `127.0.0.1`, `::1` or `localhost` (a one-machine Firecracker cluster, for example) is bound the same way and gets the same rules, with no cluster peers. Sandboxes still reach the egress gateway, its DNS and port 80 on the host's own addresses, which is why `lewbox node add` suggests this command on such a machine.
 
 Every rule has a `lewbox:<purpose>` comment, so `sudo ufw status` shows which ones are Lewbox's.
 

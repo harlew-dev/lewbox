@@ -15,7 +15,7 @@ lewbox install --public-host 10.0.0.6
 lewbox node add node-2 --cluster eu-west
 ```
 
-Install it the **same way** as the cluster's other nodes: the same mode and runtime. `--cluster` takes the cluster's slug, or the name of any node already in it, so `--cluster node-1` works too.
+The orchestrator must be reachable from this machine, so it can't be listening on `127.0.0.1` only ([Run the orchestrator](../setup/run-the-orchestrator.md#start-it)). Install it the **same way** as the cluster's other nodes: the same mode and runtime. A cluster started in local mode or with `--public-host 127.0.0.1` can't take other nodes. `--cluster` takes the cluster's slug, or the name of any node already in it, so `--cluster node-1` works too.
 
 ```text
   ✓ join token from the orchestrator (single use, expires in 15m)

@@ -10,12 +10,16 @@ This page is the reference for the server itself. Trying Lewbox for the first ti
 ## Start it
 
 ```bash
-lewbox serve                        # port 8080 on every interface
-lewbox serve --port 8000
-lewbox serve --listen 127.0.0.1:8000
+lewbox serve                        # 127.0.0.1:8080, this machine only
+lewbox serve --port 8000            # port 8000 on every interface
+lewbox serve --listen :8080         # the whole address: port 8080 on every interface
 ```
 
 `lewbox orchestrator serve` is the same command. Use `--port` or `--listen`, not both.
+
+With neither flag, and neither `LEWBOX_PORT` nor `LEWBOX_LISTEN` set, it listens on `127.0.0.1:8080` only. It speaks plain HTTP, so other interfaces are your choice. `--port N` and `LEWBOX_PORT` mean every interface on that port; `--listen ADDR` and `LEWBOX_LISTEN` set the whole address. The [Docker image](run-with-docker.md) sets `LEWBOX_LISTEN=:8080`.
+
+Nodes on other machines run `lewbox` commands against the orchestrator, so it must be reachable from them: put TLS in front and listen on `127.0.0.1` behind the proxy ([Run in production](run-in-production.md)), or use `--listen :8080` (or `--port`) on a private network. Serving on an address other than loopback prints a warning at startup, `Warning: serving plain HTTP on …`, unless `--trusted-proxy` is set.
 
 Check it from the same machine:
 
@@ -51,11 +55,11 @@ lewbox serve
 
 It does nothing once any account exists, and it never logs the password.
 
-Then sign in from anywhere: `lewbox login http://your-host:8080`. See [Sign in](../accounts/sign-in.md).
+Then sign in from another machine with `lewbox login http://your-host:8080`, once the orchestrator listens beyond `127.0.0.1` (or `https://` behind TLS). See [Sign in](../accounts/sign-in.md).
 
 ## Web console
 
-The orchestrator serves the web console on the same origin as the API: open `http://your-host:8080/` and sign in with any account. The same app renders this documentation at `/platform`, including `/platform/reference/cli`.
+The orchestrator serves the web console on the same origin as the API: open `http://your-host:8080/` and sign in with any account. The same app renders this documentation at `/platform`, including `/platform/reference/cli`, and the customer book at `/docs`. Each docs URL's HTML also carries the page's title, description, markdown text and the book's links inside `<noscript>`, so `curl` and search engines can read it without JavaScript.
 
 If the page says the console isn't built, the binary has no `web/dist` yet. Run `make` (or `make web` if you only need the console), then restart `lewbox serve`. While working on the console or the docs, `LEWBOX_WEB_DIR` and `LEWBOX_DOCS_DIR` serve them from disk instead. See [Use the web console](../getting-started/web-console.md).
 

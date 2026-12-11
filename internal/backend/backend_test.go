@@ -1353,6 +1353,7 @@ func TestNodeSettingsBackendsAgree(t *testing.T) {
 		name, runtime := "s3-main", "docker"
 		return b.ReportNodeSettings(ctx, "node-a", service.ReportNodeSettingsRequest{
 			StorageProfile: &name, StorageVersion: 1, PolicyRuntime: &runtime,
+			Advanced: func() *service.AdvancedSettings { d := service.DefaultAdvancedSettings(); return &d }(),
 		})
 	}
 	getNode := func(ctx context.Context, b backend.Backend) (any, error) {

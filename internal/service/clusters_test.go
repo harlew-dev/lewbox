@@ -500,7 +500,7 @@ func TestNodeSync(t *testing.T) {
 		t.Errorf("adopted node = %+v", adopted)
 	}
 
-	if _, err := s.ReportNodeSettings(localCtx(), "node-b", ReportNodeSettingsRequest{PolicyRuntime: ptrString("docker")}); err != nil {
+	if _, err := s.ReportNodeSettings(localCtx(), "node-b", ReportNodeSettingsRequest{PolicyRuntime: ptrString("docker"), Advanced: appliedDefaults()}); err != nil {
 		t.Fatal(err)
 	}
 

@@ -20,8 +20,8 @@ Flags win over environment variables, which win over saved settings, which win o
 
 | Variable | Flag | Default |
 |---|---|---|
-| `LEWBOX_PORT` | `--port` | `8080` |
-| `LEWBOX_LISTEN` | `--listen` | `:8080` |
+| `LEWBOX_PORT` | `--port` | `8080`. Set, it means every interface on this port |
+| `LEWBOX_LISTEN` | `--listen` | `127.0.0.1:8080` when neither is set. The whole address, such as `:8080` for every interface |
 | `LEWBOX_CHECK_INTERVAL` | `--check-interval` | `1m` (`0` turns checks off) |
 | `LEWBOX_AUDIT_RETENTION` | `--audit-retention` | `90d`: how long the audit trail is kept. Takes `90d`, `12h`, or `forever`/`0` to keep every event |
 | `LEWBOX_LIMIT_WORKSPACES_PER_HOUR` | `--limit-workspaces-per-hour` | `5`: workspaces one account may create per hour; instance admins are exempt. `0` turns the limit off |
@@ -62,8 +62,8 @@ Flags win over environment variables, which win over saved settings, which win o
 
 `$XDG_DATA_HOME`, `$XDG_CONFIG_HOME` and `$XDG_CACHE_HOME` move these folders.
 
-On each node, Lewbox also writes two system files. See [What Lewbox changes on a machine](what-lewbox-changes.md#lewboxs-settings).
+On each node, Lewbox also writes its own system files: an env file, a create policy, a systemd drop-in, and by default an egress file. See [What Lewbox changes on a machine](what-lewbox-changes.md#lewboxs-settings).
 
 ## Pinned AerolVM version
 
-This Lewbox release installs AerolVM **v0.7.0** by default. It checks the installer against the SHA-256 built into the binary: `0305d18cb86ef06b11dd6b3cc40f91f8caa6abc8b5975895231ff894b9848d33`. Other versions are checked against that release's `checksums.txt`, and Lewbox warns that they are untested.
+This Lewbox release installs AerolVM **v0.7.7** by default. It checks the installer against the SHA-256 built into the binary: `f30bebc132ce13d385edc76d21a516b259e1c1f0d4a7b3feb8e58cd00613f379`. Other versions are checked against that release's `checksums.txt`, and Lewbox warns that they are untested.

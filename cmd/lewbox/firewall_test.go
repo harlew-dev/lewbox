@@ -354,6 +354,24 @@ func TestFirewallEnableLocalMode(t *testing.T) {
 	}
 }
 
+// A public host of 127.0.0.1 is reached from nowhere else, so it gets local
+// mode's rules: no public ports, and no cluster peers to look up.
+func TestFirewallEnableLoopbackPublicHost(t *testing.T) {
+	f := newFirewallHarness(t, "http://127.0.0.1:1")
+	saveState(t, machine.State{Name: "node-1", Mode: machine.ModePublicHost, PublicHost: "127.0.0.1", Runtime: "firecracker", AerolVMVersion: "v0.7.0"})
+
+	out, errOut, code := f.h.runCLI("", "firewall", "enable")
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, errOut)
+	}
+	got := decodeFirewallOutput(t, out)
+	for _, rule := range got.Rules {
+		if rule.Purpose == "aerolvm-api" || rule.Purpose == "sandbox-http" || rule.Purpose == "cluster" {
+			t.Errorf("a loopback install opens %+v", rule)
+		}
+	}
+}
+
 func TestFirewallEnableAllowFlag(t *testing.T) {
 	fake := aerolvmtest.New(t)
 	fake.SetMembers([]aerolvm.Member{firewallMember("node-1", "172.30.0.11:7000")})

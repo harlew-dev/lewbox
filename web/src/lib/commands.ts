@@ -77,6 +77,8 @@ export interface AdvancedForm {
   destroy_if_idle_for: string
   max_age: string
   firecracker_vm_slots: string
+  // On by default; 'off' lets sandboxes reach private networks.
+  block_private_egress: 'on' | 'off'
 }
 
 export const emptyAdvancedForm: AdvancedForm = {
@@ -88,6 +90,7 @@ export const emptyAdvancedForm: AdvancedForm = {
   destroy_if_idle_for: '',
   max_age: '',
   firecracker_vm_slots: '',
+  block_private_egress: 'on',
 }
 
 export const ADVANCED_FIELDS: readonly (keyof AdvancedForm)[] = [
@@ -99,6 +102,7 @@ export const ADVANCED_FIELDS: readonly (keyof AdvancedForm)[] = [
   'destroy_if_idle_for',
   'max_age',
   'firecracker_vm_slots',
+  'block_private_egress',
 ]
 
 // A Go duration in hours, minutes and seconds: 15m, 1h30m, 90s.
@@ -188,6 +192,7 @@ function advancedFlags(values: AdvancedForm, runtime: Runtime): string[] {
       'firecracker-vm-slots',
     )
   }
+  if (values.block_private_egress === 'off') parts.push('--block-private-egress=false')
   return parts
 }
 

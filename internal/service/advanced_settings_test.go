@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"strings"
 	"testing"
 
@@ -213,6 +214,10 @@ func TestAdvancedSettingsDrift(t *testing.T) {
 		t.Fatal(err)
 	}
 	reportPolicy(t, s, detail.ID, detail.Runtime)
+	// A node that reported no advanced settings at all.
+	if _, err := s.database.ExecContext(context.Background(), `UPDATE nodes SET settings_advanced = NULL`); err != nil {
+		t.Fatal(err)
+	}
 
 	node, err := s.GetNode(localCtx(), "node-a")
 	if err != nil {
@@ -221,6 +226,7 @@ func TestAdvancedSettingsDrift(t *testing.T) {
 	for _, want := range []string{
 		"max_sandbox_cpu is 4; this node applied none",
 		"idle_stop_minutes is 30; this node applied none",
+		"block_private_egress is on; this node applied none",
 	} {
 		if !containsString(node.Settings.Reasons, want) {
 			t.Errorf("reasons = %v, want %q", node.Settings.Reasons, want)

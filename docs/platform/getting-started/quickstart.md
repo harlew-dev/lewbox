@@ -29,7 +29,7 @@ The orchestrator is the Lewbox server. Start it in its own terminal and leave it
 lewbox serve
 ```
 
-It listens on port 8080 by default. On this machine the CLI talks to its data directly, so you don't need to sign in. [Run the orchestrator](../setup/run-the-orchestrator.md) covers the port, where its data lives, the first admin and the background checks.
+It listens on `127.0.0.1:8080` by default, so only this machine reaches it. On this machine the CLI talks to its data directly, so you don't need to sign in. [Run the orchestrator](../setup/run-the-orchestrator.md) covers the port, where its data lives, the first admin and the background checks.
 
 In a browser, open [http://localhost:8080/](http://localhost:8080/) for the web console; see [Use the web console](web-console.md).
 
@@ -47,6 +47,8 @@ lewbox install
 Lewbox checks the machine, asks you to confirm, then runs AerolVM's own installer with `sudo`. It prints each privileged command before running it, and masks any secrets. This takes a minute or two.
 
 With no other flags, `install` uses **local mode**: AerolVM listens on `127.0.0.1:21212` only, with no TLS. That's right for trying things out. For machines other people reach, see [Start a cluster](../clusters/start-a-cluster.md).
+
+For Firecracker microVMs instead of Docker containers, run `lewbox install --runtime firecracker --public-host 127.0.0.1` (it needs `/dev/kvm`). Firecracker needs a cluster, which local mode doesn't start, so this starts a one-node cluster instead. Lewbox binds AerolVM's API, SSH gateway and cluster ports to `127.0.0.1`. The egress gateway, its DNS and port 80 still listen on every interface, because sandboxes use them on the host's own addresses: `node add` lists them, and on a machine others can reach, run [`lewbox firewall enable`](../operations/firewall.md) after step 4. On Windows, see [Run on Windows (WSL2)](../setup/run-on-wsl.md).
 
 ## 4. Add this machine
 
@@ -67,7 +69,7 @@ lewbox cluster check my-host     # use your cluster's slug from cluster list
 
 ```text
 SLUG     RUNTIME  STATUS  NODES  VERSION  ENDPOINT
-my-host  docker   ready   1      v0.7.0   http://127.0.0.1:21212
+my-host  docker   ready   1      v0.7.7   http://127.0.0.1:21212
 ```
 
 `ready` means every check passed. `cluster check` shows each check and how to fix any that fail.

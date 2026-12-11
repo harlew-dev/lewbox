@@ -35,6 +35,7 @@ type nodeAddOptions struct {
 	maxSandboxDiskGB   int64
 	idleStopMinutes    int64
 	firecrackerVMSlots int64
+	blockPrivateEgress bool
 	// advancedChanged names the advanced flags the caller actually set, so
 	// an explicit zero is still refused with --cluster or --url.
 	advancedChanged map[string]bool
@@ -51,9 +52,10 @@ func (o *nodeAddOptions) newClusterOnly() bool {
 // were set. The service normalizes and validates it before files are written.
 func (o *nodeAddOptions) advancedSettings() service.AdvancedSettings {
 	settings := service.AdvancedSettings{
-		DockerTimeout:    o.dockerTimeout,
-		DestroyIfIdleFor: o.destroyIfIdleFor,
-		MaxAge:           o.maxAge,
+		DockerTimeout:      o.dockerTimeout,
+		DestroyIfIdleFor:   o.destroyIfIdleFor,
+		MaxAge:             o.maxAge,
+		BlockPrivateEgress: o.blockPrivateEgress,
 	}
 	if o.advancedChanged["max-sandbox-cpu"] {
 		value := o.maxSandboxCPU
@@ -97,7 +99,7 @@ func newAddNodeCmd(a *app) *cobra.Command {
 			o.advancedChanged = map[string]bool{}
 			for _, name := range []string{
 				"max-sandbox-cpu", "max-sandbox-memory-mb", "max-sandbox-disk-gb",
-				"idle-stop-minutes", "firecracker-vm-slots",
+				"idle-stop-minutes", "firecracker-vm-slots", "block-private-egress",
 			} {
 				if cmd.Flags().Changed(name) {
 					o.advancedChanged[name] = true
@@ -146,6 +148,7 @@ func newAddNodeCmd(a *app) *cobra.Command {
 	cmd.Flags().StringVar(&o.destroyIfIdleFor, "destroy-if-idle-for", "", "delete a sandbox idle this long in a new cluster, at most 720h (default: off)")
 	cmd.Flags().StringVar(&o.maxAge, "max-age", "", "delete a sandbox this old in a new cluster, at most 720h (default: off)")
 	cmd.Flags().Int64Var(&o.firecrackerVMSlots, "firecracker-vm-slots", 0, "a new Firecracker cluster's TAP pool size, 256-1024 (default 256)")
+	cmd.Flags().BoolVar(&o.blockPrivateEgress, "block-private-egress", true, "keep a new cluster's sandboxes off private networks (=false to allow them)")
 	return cmd
 }
 
@@ -202,12 +205,20 @@ func (a *app) startCluster(ctx context.Context, b backend.Backend, state machine
 		if err != nil {
 			return err
 		}
+		// Init registers a reusable worker token and prints it (by default
+		// for 2h). Lewbox joins nodes with its own single-use tokens, so give
+		// init one Lewbox chose: it is masked, and it expires in a minute.
+		initToken, err := machine.NewJoinToken()
+		if err != nil {
+			return err
+		}
 		args = append(args, "init", "--role", o.role, "--node-id", name)
 		if advertise := advertiseIP(state, o.advertise); advertise != "" {
 			args = append(args, "--advertise", advertise)
 		}
+		args = append(args, "--token", "worker="+initToken+":1m")
 		a.say("Starting a cluster")
-		run := installerCommand(a.host().env, installer.Path, args)
+		run := installerCommand(a.host().env, installer.Path, args, initToken)
 		if err := a.runInstaller(ctx, a.host().runner, run, false); err != nil {
 			return err
 		}
@@ -222,7 +233,7 @@ func (a *app) startCluster(ctx context.Context, b backend.Backend, state machine
 	if err != nil {
 		return err
 	}
-	files := machine.NodeFiles{Runtime: state.Runtime, Advanced: machineAdvanced(requested)}
+	files := machine.NodeFiles{Runtime: state.Runtime, Advanced: machineAdvanced(requested), LoopbackOnly: state.LoopbackOnly()}
 	// The cluster record, when it exists, names the runtime its create policy
 	// allows and its advanced settings; before the first registration only
 	// this install knows them. Never write defaults over a registered
@@ -232,7 +243,7 @@ func (a *app) startCluster(ctx context.Context, b backend.Backend, state machine
 		if err != nil {
 			return err
 		}
-		files = machineNodeFiles(settings, state.Mode)
+		files = machineNodeFiles(settings, state)
 	} else if !isNotFound(err) {
 		return err
 	}
@@ -302,6 +313,7 @@ func (a *app) startCluster(ctx context.Context, b backend.Backend, state machine
 		IdleStopMinutes:       requested.IdleStopMinutes,
 		DestroyIfIdleFor:      requested.DestroyIfIdleFor,
 		MaxAge:                requested.MaxAge,
+		BlockPrivateEgress:    &requested.BlockPrivateEgress,
 		FirecrackerVMSlots:    requested.FirecrackerVMSlots,
 		AdminToken:            token,
 		AdminIP:               adminIP,
@@ -324,6 +336,7 @@ func (a *app) startCluster(ctx context.Context, b backend.Backend, state machine
 		return err
 	}
 	a.say("  ✓ cluster %q registered, node %q added", detail.Slug, name)
+	a.reportExposed(ctx, state)
 	return a.write(detail)
 }
 
@@ -406,7 +419,7 @@ func (a *app) joinNode(ctx context.Context, b backend.Backend, state machine.Sta
 	if err != nil {
 		return err
 	}
-	if _, err := a.applySettings(ctx, a.host().runner, machineNodeFiles(settings, state.Mode)); err != nil {
+	if _, err := a.applySettings(ctx, a.host().runner, machineNodeFiles(settings, state)); err != nil {
 		return err
 	}
 

@@ -5,6 +5,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"regexp"
 	"strings"
 	"syscall"
 	"testing"
@@ -87,6 +88,12 @@ func TestMaskLine(t *testing.T) {
 		{"several", "a=one b=two", []string{"one", "two"}, "a=****** b=******"},
 		{"empty secret", "nothing", []string{""}, "nothing"},
 		{"plain", "installing", nil, "installing"},
+		// sandboxd init's summary: a join token Lewbox may not know, and a
+		// piped join line Lewbox must not recommend.
+		{"unknown join token", "token abc123.0123456789abcdefghijklmnopqrstuv is valid", nil, "token ****** is valid"},
+		{"piped join line", "  curl -fsSL https://aerolvm.aerol.ai | sudo bash -s -- join https://127.0.0.1:7003 --token abc123.0123456789abcdefghijklmnopqrstuv --ca-cert-hash sha256:ab",
+			nil, "  " + JoinHint},
+		{"not a join token", "api.example.com and v0.7.7", nil, "api.example.com and v0.7.7"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -94,6 +101,27 @@ func TestMaskLine(t *testing.T) {
 				t.Errorf("MaskLine(%q) = %q, want %q", tc.line, got, tc.want)
 			}
 		})
+	}
+}
+
+func TestNewJoinToken(t *testing.T) {
+	seen := map[string]bool{}
+	for range 50 {
+		token, err := NewJoinToken()
+		if err != nil {
+			t.Fatal(err)
+		}
+		// AerolVM's own pattern (internal/cluster/pki.go).
+		if !regexp.MustCompile(`^[a-z0-9]{6}\.[a-z0-9]{32}$`).MatchString(token) {
+			t.Fatalf("token %q is not <id>.<secret>", token)
+		}
+		if seen[token] {
+			t.Fatalf("token %q repeated", token)
+		}
+		seen[token] = true
+		if got := MaskLine("--token worker="+token+":1m", nil); got != "--token worker="+Mask+":1m" {
+			t.Errorf("MaskLine left the token: %q", got)
+		}
 	}
 }
 

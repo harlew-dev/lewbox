@@ -8,6 +8,7 @@ import (
 	"testing"
 	"testing/fstest"
 
+	"github.com/harlew-dev/lewbox/internal/docs"
 	"github.com/harlew-dev/lewbox/internal/webui"
 )
 
@@ -199,5 +200,49 @@ func TestMissingAssetIs404(t *testing.T) {
 	}
 	if ct := rec.Header().Get("Content-Type"); !strings.HasPrefix(ct, "application/json") {
 		t.Fatalf("Content-Type = %q, want JSON", ct)
+	}
+}
+
+// TestDocsPagesWithoutJavaScript: a docs URL carries the page's text and the
+// book's links, escaped, for readers that don't run the console.
+func TestDocsPagesWithoutJavaScript(t *testing.T) {
+	books := fstest.MapFS{
+		"consumer/README.md":             {Data: []byte("# Docs\n\n## Start\n\n| Page | |\n|---|---|\n| [Hello](hello.md) | hi |\n")},
+		"consumer/hello.md":              {Data: []byte("---\ntitle: Hello\ndescription: Say hello\n---\n\nUse `lewbox`.\n")},
+		"platform/README.md":             {Data: []byte("# Platform\n\n## Setup\n\n| Page | |\n|---|---|\n| [Requirements](setup/requirements.md) | needs |\n")},
+		"platform/setup/requirements.md": {Data: []byte("---\ntitle: Requirements <script>\ndescription: What a node \"needs\"\n---\n\nA <b>Linux</b> machine & KVM.\n")},
+	}
+	consumer, platform, err := docs.LoadBooks(books)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dist := fstest.MapFS{"index.html": {Data: []byte("<!doctype html><html><head><title>Lewbox</title></head><body><div id=root></div></body></html>")}}
+	h := webui.Handler(http.NotFoundHandler(), dist,
+		webui.Book{Prefix: "/docs", Site: consumer}, webui.Book{Prefix: "/platform", Site: platform})
+
+	body := request(t, h, http.MethodGet, "/platform/setup/requirements").Body.String()
+	for _, want := range []string{
+		"<title>Requirements &lt;script&gt; · Lewbox</title>",
+		`<meta name="description" content="What a node &#34;needs&#34;">`,
+		"A &lt;b&gt;Linux&lt;/b&gt; machine &amp; KVM.",
+		`<a href="/platform/setup/requirements">Requirements</a>`,
+		"<noscript>",
+		"<div id=root></div>",
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("page has no %q:\n%s", want, body)
+		}
+	}
+	if strings.Contains(body, "<b>Linux") || strings.Contains(body, "<script>") {
+		t.Errorf("page content was not escaped:\n%s", body)
+	}
+	if body := request(t, h, http.MethodGet, "/docs/hello").Body.String(); !strings.Contains(body, "Use `lewbox`.") {
+		t.Errorf("consumer page missing:\n%s", body)
+	}
+	// Other routes, an unknown page and a lookalike prefix get index.html as is.
+	for _, p := range []string{"/clusters/x", "/platform/nope", "/platformx/setup/requirements"} {
+		if body := request(t, h, http.MethodGet, p).Body.String(); strings.Contains(body, "<noscript>") {
+			t.Errorf("%s got a docs page:\n%s", p, body)
+		}
 	}
 }

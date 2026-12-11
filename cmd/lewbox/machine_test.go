@@ -629,7 +629,7 @@ func TestMachineNodeFiles(t *testing.T) {
 		AdvancedSettings: service.DefaultAdvancedSettings(),
 		Storage:          &service.NodeStorageSettings{Profile: "s3-main"},
 	}
-	files := machineNodeFiles(settings, machine.ModePublicHost)
+	files := machineNodeFiles(settings, machine.State{Mode: machine.ModePublicHost, PublicHost: "10.0.0.7"})
 	if files.Runtime != "firecracker" {
 		t.Errorf("runtime = %q", files.Runtime)
 	}
@@ -641,7 +641,7 @@ func TestMachineNodeFiles(t *testing.T) {
 		t.Errorf("env has no cluster timeout:\n%s", env)
 	}
 	// Local mode has no cluster to push to.
-	local := machineNodeFiles(settings, machine.ModeLocal)
+	local := machineNodeFiles(settings, machine.State{Mode: machine.ModeLocal})
 	if strings.Contains(local.EnvFileContent(), "SB_SNAPSHOT_PUSH_ENABLED") {
 		t.Errorf("local env has snapshot push:\n%s", local.EnvFileContent())
 	}
@@ -668,6 +668,11 @@ func TestNodeAddNewCluster(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("node add: exit %d: %s", code, errOut)
 	}
+	// The settings are applied once: registering the cluster doesn't
+	// change them, so there is no second pass.
+	if n := strings.Count(errOut, "Lewbox settings\n"); n != 1 {
+		t.Errorf("Lewbox settings ran %d times:\n%s", n, errOut)
+	}
 	var detail service.ClusterDetail
 	if err := json.Unmarshal([]byte(out), &detail); err != nil {
 		t.Fatal(err)
@@ -692,11 +697,19 @@ func TestNodeAddNewCluster(t *testing.T) {
 	if !strings.Contains(init, "sandboxd_linux_") {
 		t.Errorf("mirror URLs missing: %s", init)
 	}
+	// Init gets a short-lived worker token Lewbox chose, masked when printed.
+	if !strings.HasSuffix(init, "--token worker="+machine.Mask+":1m") {
+		t.Errorf("init command has no masked 1m worker token: %s", init)
+	}
 	if !h.runner.Ran("cat", "/etc/sandboxd/sandboxd.env") {
 		t.Error("PAT was not read with sudo cat")
 	}
-	if h.files[machine.EnvironmentFile] != (machine.NodeFiles{Runtime: "docker"}).EnvFileContent() {
+	if h.files[machine.EnvironmentFile] != (machine.NodeFiles{Runtime: "docker", Advanced: blocked}).EnvFileContent() {
 		t.Errorf("%s = %q", machine.EnvironmentFile, h.files[machine.EnvironmentFile])
+	}
+	// Private networks are blocked by default: the deny floor is written.
+	if got, want := h.files[machine.EgressFile], (machine.NodeFiles{Runtime: "docker", Advanced: blocked}).EgressContent(); got != want || !strings.Contains(got, "- 192.168.0.0/16") {
+		t.Errorf("%s = %q, want %q", machine.EgressFile, got, want)
 	}
 	if !strings.Contains(h.files[machine.EnvironmentFile], "SB_CREATE_POLICY_FILE="+machine.CreatePolicyFile) {
 		t.Errorf("%s does not point at the create policy", machine.EnvironmentFile)
@@ -801,6 +814,7 @@ func TestNodeAddNewClusterAdvanced(t *testing.T) {
 			DestroyIfIdleFor:   "24h",
 			MaxAge:             "168h",
 			FirecrackerVMSlots: &slots,
+			BlockPrivateEgress: true,
 		},
 	}
 	if got := h.files[machine.CreatePolicyFile]; got != want.CreatePolicyContent() {
@@ -1389,7 +1403,7 @@ func TestNodeConfigureStorage(t *testing.T) {
 		t.Errorf("configure = %+v", got)
 	}
 
-	wantEnv := machine.NodeFiles{Runtime: "docker", PushEnv: machine.PushEnv(clusterID)}.EnvFileContent()
+	wantEnv := machine.NodeFiles{Runtime: "docker", PushEnv: machine.PushEnv(clusterID), Advanced: blocked}.EnvFileContent()
 	if h.files[machine.EnvironmentFile] != wantEnv {
 		t.Errorf("%s = %q, want %q", machine.EnvironmentFile, h.files[machine.EnvironmentFile], wantEnv)
 	}
@@ -1593,6 +1607,7 @@ func TestNodeConfigureAdvancedSettings(t *testing.T) {
 			DestroyIfIdleFor:   "24h",
 			MaxAge:             "168h",
 			FirecrackerVMSlots: &slots,
+			BlockPrivateEgress: true,
 		},
 	}
 	if got := h.files[machine.CreatePolicyFile]; got != want.CreatePolicyContent() {
@@ -1657,7 +1672,7 @@ func TestNodeConfigureRemovesStorage(t *testing.T) {
 	if got.Storage != "removed" || !got.RegistryChanged || !got.EnvChanged || !got.CleanupTimer {
 		t.Errorf("configure = %+v", got)
 	}
-	if h.files[machine.EnvironmentFile] != (machine.NodeFiles{Runtime: "docker"}).EnvFileContent() {
+	if h.files[machine.EnvironmentFile] != (machine.NodeFiles{Runtime: "docker", Advanced: blocked}).EnvFileContent() {
 		t.Errorf("%s = %q", machine.EnvironmentFile, h.files[machine.EnvironmentFile])
 	}
 	for _, path := range []string{machine.RegistryUnitFile, machine.RegistryConfigFile, machine.CleanupService, machine.CleanupTimer, machine.CleanupBinary} {
@@ -1688,7 +1703,7 @@ func TestUpdateAerolVMKeepsSnapshotPush(t *testing.T) {
 	if _, errOut, code := e.cliWith(h, "", "update", "--aerolvm-only", "--aerolvm-version", "v0.7.1", "--yes"); code != 0 {
 		t.Fatalf("update: exit %d: %s", code, errOut)
 	}
-	want := (machine.NodeFiles{Runtime: "docker", PushEnv: machine.PushEnv(clusterID)}).EnvFileContent()
+	want := (machine.NodeFiles{Runtime: "docker", PushEnv: machine.PushEnv(clusterID), Advanced: blocked}).EnvFileContent()
 	if got := h.files[machine.EnvironmentFile]; got != want {
 		t.Errorf("%s = %q, want %q", machine.EnvironmentFile, got, want)
 	}
@@ -1798,4 +1813,78 @@ func TestNodeCleanupAsRootUsesNoSudo(t *testing.T) {
 	if strings.Contains(errOut, "sudo") {
 		t.Errorf("stderr shows sudo as root: %s", errOut)
 	}
+}
+
+// blocked is the default advanced settings as the machine package sees them:
+// private networks blocked.
+var blocked = machine.AdvancedSettings{BlockPrivateEgress: true}
+
+// TestClusterRepair gives the orchestrator a fresh admin token after the
+// stored one was revoked: the cluster recovers without being removed.
+func TestClusterRepair(t *testing.T) {
+	e := newEnv(t)
+	fake := aerolvmtest.New(t)
+	h := newHarness(t, fake.URL())
+	fake.AdminToken = h.pat
+	fake.SetMembers([]aerolvm.Member{{
+		NodeID: "node-1", NodeName: "node-1", APIURL: fake.URL(), Alive: true,
+		Role: "mixed", Version: machine.PinnedVersion, Capacity: aerolvm.Capacity{SupportedRuntimes: []string{"docker"}},
+	}})
+	from := writeMirror(t, machine.PinnedVersion, testScript)
+	saveState(t, machine.State{
+		Name: "node-1", Mode: machine.ModePublicHost, PublicHost: "10.0.0.7",
+		Runtime: "docker", AerolVMVersion: machine.PinnedVersion, From: from,
+	})
+	if _, errOut, code := e.cliWith(h, "", "node", "add", "node-1", "--new-cluster", "lab",
+		"--admin-url", fake.URL(), "--endpoint-url", fake.URL()); code != 0 {
+		t.Fatalf("node add: exit %d: %s", code, errOut)
+	}
+
+	// Something revokes the stored admin token: the cluster's checks fail.
+	for _, tok := range fake.Tokens() {
+		if tok.Name == "lewbox-lab" {
+			if err := aerolvm.New(fake.URL(), h.pat).RevokeToken(context.Background(), tok.ID); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	out, errOut, code := e.cliWith(h, "", "cluster", "check", "lab")
+	if code != 0 || !strings.Contains(out, "whoami returned 401") {
+		t.Fatalf("check with a revoked token: exit %d: %s %s", code, out, errOut)
+	}
+
+	// Repair on a node of another cluster is refused.
+	if _, errOut, code := e.cliWith(h, "", "cluster", "repair", "other"); code != 1 || !strings.Contains(errOut, `not \"other\"`) {
+		t.Errorf("repair of another cluster: exit %d: %s", code, errOut)
+	}
+
+	out, errOut, code = e.cliWith(h, "", "cluster", "repair")
+	if code != 0 {
+		t.Fatalf("cluster repair: exit %d: %s", code, errOut)
+	}
+	var detail service.ClusterDetail
+	if err := json.Unmarshal([]byte(out), &detail); err != nil {
+		t.Fatal(err)
+	}
+	check, ok := findCheckIn(detail.Checks, "admin_token")
+	if !ok || !check.OK {
+		t.Errorf("admin_token after repair = %+v (%s)", check, out)
+	}
+	if strings.Contains(errOut, h.pat) {
+		t.Error("repair printed the operator token")
+	}
+	for _, tok := range fake.Tokens() {
+		if tok.Name == "lewbox-lab" && strings.Contains(out+errOut, tok.Token) {
+			t.Error("repair printed the new admin token")
+		}
+	}
+}
+
+func findCheckIn(checks []service.Check, name string) (service.Check, bool) {
+	for _, c := range checks {
+		if c.Name == name {
+			return c, true
+		}
+	}
+	return service.Check{}, false
 }

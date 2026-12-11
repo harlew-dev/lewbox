@@ -108,7 +108,7 @@ Runs the orchestrator in the foreground. The same as `lewbox orchestrator serve`
 | Flag | Env | Default | |
 |---|---|---|---|
 | `--port N` | `LEWBOX_PORT` | `8080` | Listen on every interface on this port |
-| `--listen ADDR` | `LEWBOX_LISTEN` | `:8080` | The whole listen address, such as `127.0.0.1:8080`. Not with `--port` |
+| `--listen ADDR` | `LEWBOX_LISTEN` | `127.0.0.1:8080` | The whole listen address, such as `:8080` for every interface. Not with `--port` |
 | `--check-interval D` | `LEWBOX_CHECK_INTERVAL` | `1m` | How often to check every cluster. `0` turns it off |
 | `--sync-interval D` | `LEWBOX_SYNC_INTERVAL` | `15s` | How often to mirror sandboxes, meter usage and push quotas. `0` turns it off; also caps the gap charged after an outage at twice this value |
 | `--archive-interval D` | `LEWBOX_ARCHIVE_INTERVAL` | `5s` | How often to archive stopped sandboxes on archive clusters and advance their pushes. `0` turns it off |
@@ -119,6 +119,8 @@ Runs the orchestrator in the foreground. The same as `lewbox orchestrator serve`
 | `--cookie-secure MODE` | `LEWBOX_COOKIE_SECURE` | `auto` | `auto` or `always`. `always` marks browser session cookies `Secure`, for a TLS proxy that does not set `X-Forwarded-Proto` |
 | `--trusted-origin ORIGIN` | `LEWBOX_TRUSTED_ORIGINS` | | Extra origin the CSRF check accepts, repeatable (env: comma-separated) |
 | `--trusted-proxy CIDR` | `LEWBOX_TRUSTED_PROXIES` | | Trust `X-Forwarded-For` from this proxy network for the client IP, repeatable (env: comma-separated). Behind Caddy on the same host: `127.0.0.1/32` |
+
+With none of `--port`, `--listen`, `LEWBOX_PORT` or `LEWBOX_LISTEN`, it listens on `127.0.0.1:8080` only. On any other address it prints `Warning: serving plain HTTP on …` at startup, unless `--trusted-proxy` is set.
 
 `LEWBOX_BOOTSTRAP_ADMIN_EMAIL` with `LEWBOX_BOOTSTRAP_ADMIN_PASSWORD` (or `…_PASSWORD_FILE`) creates the first instance admin when there are no accounts. See [Run the orchestrator](../setup/run-the-orchestrator.md).
 
@@ -153,13 +155,15 @@ lewbox install --public-host 10.0.0.5 -- --lb-health-port 8081   # pass flags to
 | `--dns-profile NAME` | | Domain mode: use this [DNS profile](../clusters/dns-profiles.md)'s token and ACME email. Must contain `--domain` |
 | `--dns-api-token-stdin` | | Read the Cloudflare token from stdin. One of this and `--dns-profile` is required with `--domain` |
 | `--acme-email EMAIL` | | Let's Encrypt contact for domain mode |
-| `--runtime docker\|firecracker` | `docker` | Firecracker needs `/dev/kvm` and a non-local mode |
+| `--runtime docker\|firecracker` | `docker` | Firecracker needs `/dev/kvm` and a non-local mode. For one machine, use `--public-host 127.0.0.1` |
 | `--name NAME` | short hostname | The node name |
-| `--aerolvm-version TAG` | `v0.7.0` | Another AerolVM version (warns: untested). `latest` for the newest |
+| `--aerolvm-version TAG` | [the pinned version](configuration.md#pinned-aerolvm-version) | Another AerolVM version (warns: untested). `latest` for the newest |
 | `--from DIR` | `LEWBOX_AEROLVM_FROM` | Use AerolVM release files from `DIR/<tag>/` instead of GitHub |
 | `--dry-run` | | Run the checks and print every command, changing nothing |
 
 Outside local mode, AerolVM is installed but **not started**: `lewbox node add` starts or joins a cluster.
+
+In local mode, or with a public host of `127.0.0.1`, `::1` or `localhost`, Lewbox binds AerolVM's API, SSH gateway and cluster ports to `127.0.0.1`. Such a cluster can't take other nodes. On WSL, the checks add a `wsl` check; see [Run on Windows (WSL2)](../setup/run-on-wsl.md).
 
 ### `lewbox node add [NAME]`
 
@@ -192,9 +196,10 @@ lewbox node add eu-1 --url https://eu-1:8443   # only record a node by URL; chan
 | `--destroy-if-idle-for D` | off | New cluster only: delete a sandbox idle this long, at most 720h |
 | `--max-age D` | off | New cluster only: delete a sandbox this old, at most 720h |
 | `--firecracker-vm-slots N` | 256 | New cluster only: Firecracker TAP pool size, 256–1024 |
+| `--block-private-egress` | `true` | New cluster only: keep sandboxes off [private networks](../clusters/advanced-settings.md#private-networks). `--block-private-egress=false` allows them |
 | `--url URL` | | Record a node by URL only |
 
-`NAME` defaults to the name given to `install`. Both forms register things with the orchestrator, so when signed in they need an instance admin. Running it again is safe. After it registers the node, `node add` applies the cluster's node settings, the same steps as `lewbox node configure`. See [Start a cluster](../clusters/start-a-cluster.md) and [Add nodes](../clusters/add-nodes.md).
+`NAME` defaults to the name given to `install`. Both forms register things with the orchestrator, so when signed in they need an instance admin. Running it again is safe. After it registers the node, `node add` applies the cluster's node settings, the same steps as `lewbox node configure`. On a loopback install it then lists the TCP ports still listening on every interface and suggests `lewbox firewall enable`. See [Start a cluster](../clusters/start-a-cluster.md) and [Add nodes](../clusters/add-nodes.md).
 
 ### `lewbox update`
 
@@ -259,6 +264,7 @@ Registers a cluster that already exists, after checking it. See [Register an exi
 | `--destroy-if-idle-for 24h` | Delete a sandbox idle this long, at most 720h. Default: off |
 | `--max-age 168h` | Delete a sandbox this old, at most 720h. Default: off |
 | `--firecracker-vm-slots 512` | Firecracker TAP pool size, 256–1024. Firecracker only, raise only. Default 256 |
+| `--block-private-egress=false` | Let sandboxes reach [private networks](../clusters/advanced-settings.md#private-networks). Default: blocked |
 
 ### `lewbox cluster list`
 
@@ -272,9 +278,9 @@ One cluster: its fields, the last check results, and its nodes. Doesn't contact 
 
 Runs every check now and syncs the node list. See [Health and checks](../clusters/health-and-checks.md).
 
-### `lewbox cluster set ID|SLUG [--domain D] [--dns-profile NAME|none] [--dns-records auto|off] [--storage-profile NAME|none] [--stop-policy keep|archive] [--archive-local-retention instant|1h|1d|7d|never] [--archive-snapshot-name id|name] [--docker-timeout D|none] [--max-sandbox-cpu N|none] [--max-sandbox-memory-mb N|none] [--max-sandbox-disk-gb N|none] [--idle-stop-minutes N|none] [--destroy-if-idle-for D|none] [--max-age D|none] [--firecracker-vm-slots N]`
+### `lewbox cluster set ID|SLUG [--domain D] [--dns-profile NAME|none] [--dns-records auto|off] [--storage-profile NAME|none] [--stop-policy keep|archive] [--archive-local-retention instant|1h|1d|7d|never] [--archive-snapshot-name id|name] [--docker-timeout D|none] [--max-sandbox-cpu N|none] [--max-sandbox-memory-mb N|none] [--max-sandbox-disk-gb N|none] [--idle-stop-minutes N|none] [--destroy-if-idle-for D|none] [--max-age D|none] [--firecracker-vm-slots N] [--block-private-egress=true|false] [--admin-token-stdin]`
 
-Changes the cluster's DNS and storage settings, and its [advanced AerolVM settings](../clusters/advanced-settings.md). `--domain ""` clears the domain; `--dns-profile none` and `--storage-profile none` clear those profiles. A profile needs a domain in its zone. `--dns-records off` stops Lewbox keeping records, for a domain pointed at a load balancer. `--stop-policy archive` archives stopped sandboxes to the storage profile's bucket; it needs a profile and refuses to be set while the profile is being cleared. `--archive-local-retention` sets how long nodes keep their local copies of archived sandboxes (`instant` by default; `never` installs no cleanup timer), and `--archive-snapshot-name name` names new archive snapshots `archive-<name>-<id>` instead of `archive-<id>`. `none` clears an advanced setting; `--docker-timeout none` restores 15m. `--firecracker-vm-slots` only raises a Firecracker pool, because AerolVM keeps the pool it first seeded. The next check reconciles the DNS records, and `lewbox node configure` applies the settings on each node. See [DNS profiles](../clusters/dns-profiles.md#the-records-lewbox-keeps) and [Storage profiles](../clusters/storage-profiles.md#using-a-profile-on-a-cluster).
+Changes the cluster's DNS and storage settings, its [advanced AerolVM settings](../clusters/advanced-settings.md), and its admin token. `--domain ""` clears the domain; `--dns-profile none` and `--storage-profile none` clear those profiles. A profile needs a domain in its zone. `--dns-records off` stops Lewbox keeping records, for a domain pointed at a load balancer. `--stop-policy archive` archives stopped sandboxes to the storage profile's bucket; it needs a profile and refuses to be set while the profile is being cleared. `--archive-local-retention` sets how long nodes keep their local copies of archived sandboxes (`instant` by default; `never` installs no cleanup timer), and `--archive-snapshot-name name` names new archive snapshots `archive-<name>-<id>` instead of `archive-<id>`. `none` clears an advanced setting; `--docker-timeout none` restores 15m. `--firecracker-vm-slots` only raises a Firecracker pool, because AerolVM keeps the pool it first seeded. `--block-private-egress=false` lets sandboxes reach private networks, and `--block-private-egress` blocks them again. `--admin-token-stdin` replaces the stored admin token with one read from stdin, for one that was revoked or lost: it must pass the registration checks (an admin token for team `*` that works at the admin URL), and the old token is revoked when it still works. The next check reconciles the DNS records, and `lewbox node configure` applies the settings on each node. See [DNS profiles](../clusters/dns-profiles.md#the-records-lewbox-keeps) and [Storage profiles](../clusters/storage-profiles.md#using-a-profile-on-a-cluster).
 
 ### `lewbox cluster node-settings ID|SLUG`
 
@@ -321,6 +327,15 @@ The current rollout: its phase, direction, target and previous versions, and eac
 ### `lewbox cluster upgrade stop|resume|rollback|finalize ID|SLUG`
 
 `stop` finishes the nodes in progress and starts no more; `resume` goes on after a pause; `rollback` puts every node back on the previous release; `finalize` turns the new release on for good. Rollback works while the rollout is `paused`, `stopped` or `failed`, and at `done` after `--hold`. It asks to confirm for `rollback` and `finalize`.
+
+### `lewbox cluster repair [SLUG]`
+
+Run on a node of the cluster when its `admin_token` check fails, for example with a 401. It reads the node's operator token, mints a new admin token `lewbox-<slug>` over `127.0.0.1` (revoking the earlier one of that name), stores it with the same checks as `--admin-token-stdin`, then checks the cluster and prints it. Sandbox keys keep working. `SLUG` defaults to this machine's cluster, and must match it. It needs `sudo`, and an instance admin when signed in. For a cluster registered by URL, mint a token yourself and use `lewbox cluster set SLUG --admin-token-stdin`.
+
+```bash
+lewbox cluster repair
+printf '%s' "$TOKEN" | lewbox cluster set lab --admin-token-stdin
+```
 
 ### `lewbox cluster remove ID|SLUG [--force]`
 

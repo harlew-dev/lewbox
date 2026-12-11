@@ -113,7 +113,10 @@ type AddClusterRequest struct {
 	DestroyIfIdleFor   string   `json:"destroy_if_idle_for"`
 	MaxAge             string   `json:"max_age"`
 	FirecrackerVMSlots *int64   `json:"firecracker_vm_slots"`
-	AdminToken         string   `json:"admin_token"`
+	// BlockPrivateEgress keeps sandboxes off private networks; null or
+	// absent means on.
+	BlockPrivateEgress *bool  `json:"block_private_egress"`
+	AdminToken         string `json:"admin_token"`
 	// AdminIP is an IP address at which admin_url's host answers. When the
 	// host doesn't resolve, the checks that register the cluster connect
 	// there, so a new domain whose DNS records Lewbox is about to create can
@@ -143,6 +146,12 @@ type UpdateClusterRequest struct {
 	DestroyIfIdleFor   Optional[string]  `json:"destroy_if_idle_for,omitempty"`
 	MaxAge             Optional[string]  `json:"max_age,omitempty"`
 	FirecrackerVMSlots Optional[int64]   `json:"firecracker_vm_slots,omitempty"`
+	// BlockPrivateEgress turns the private-network guard on or off; null
+	// puts it back to its default, on.
+	BlockPrivateEgress Optional[bool] `json:"block_private_egress,omitempty"`
+	// AdminToken replaces the cluster's admin token, for one that was
+	// revoked or lost. It must pass the same checks as registration.
+	AdminToken *string `json:"admin_token,omitempty"`
 }
 
 // MarshalJSON omits fields the caller did not set and keeps an explicit null
@@ -193,6 +202,12 @@ func (r UpdateClusterRequest) MarshalJSON() ([]byte, error) {
 	}
 	if r.FirecrackerVMSlots.Set {
 		fields["firecracker_vm_slots"] = r.FirecrackerVMSlots
+	}
+	if r.BlockPrivateEgress.Set {
+		fields["block_private_egress"] = r.BlockPrivateEgress
+	}
+	if r.AdminToken != nil {
+		fields["admin_token"] = *r.AdminToken
 	}
 	return json.Marshal(fields)
 }
@@ -332,7 +347,7 @@ func (s *Service) AddCluster(ctx context.Context, req AddClusterRequest) (Cluste
 	now := s.now()
 	var row db.Cluster
 	err = s.withTx(ctx, func(ctx context.Context) error {
-		dockerTimeout, maxCPU, maxMemory, maxDisk, idleStop, destroyIfIdle, maxAge, vmSlots := advancedParams(advanced)
+		dockerTimeout, maxCPU, maxMemory, maxDisk, idleStop, destroyIfIdle, maxAge, vmSlots, blockPrivate := advancedParams(advanced)
 		var err error
 		row, err = s.queries(ctx).CreateCluster(ctx, db.CreateClusterParams{
 			ID:                    uuid.NewV7().String(),
@@ -362,6 +377,7 @@ func (s *Service) AddCluster(ctx context.Context, req AddClusterRequest) (Cluste
 			DestroyIfIdleFor:      destroyIfIdle,
 			MaxAge:                maxAge,
 			FirecrackerVmSlots:    vmSlots,
+			BlockPrivateEgress:    blockPrivate,
 			Checks:                encodeChecks(checks),
 			CheckedAt:             sql.NullTime{Time: now, Valid: true},
 			CreatedAt:             now,
@@ -462,8 +478,9 @@ func (s *Service) UpdateCluster(ctx context.Context, ref string, req UpdateClust
 		req.ArchiveLocalRetention == nil && req.ArchiveSnapshotName == nil &&
 		!req.DockerTimeout.Set && !req.MaxSandboxCPU.Set && !req.MaxSandboxMemoryMB.Set &&
 		!req.MaxSandboxDiskGB.Set && !req.IdleStopMinutes.Set && !req.DestroyIfIdleFor.Set &&
-		!req.MaxAge.Set && !req.FirecrackerVMSlots.Set {
-		return ClusterDetail{}, invalid("nothing to change: set domain, dns_profile, dns_records, storage_profile, stop_policy, archive_local_retention, archive_snapshot_name or an advanced setting")
+		!req.MaxAge.Set && !req.FirecrackerVMSlots.Set && !req.BlockPrivateEgress.Set &&
+		req.AdminToken == nil {
+		return ClusterDetail{}, invalid("nothing to change: set domain, dns_profile, dns_records, storage_profile, stop_policy, archive_local_retention, archive_snapshot_name, admin_token or an advanced setting")
 	}
 	row, err := s.findCluster(ctx, ref)
 	if err != nil {
@@ -571,14 +588,26 @@ func (s *Service) UpdateCluster(ctx context.Context, ref string, req UpdateClust
 	if req.FirecrackerVMSlots.Set {
 		advanced.FirecrackerVMSlots = req.FirecrackerVMSlots.Value
 	}
+	if req.BlockPrivateEgress.Set {
+		advanced.BlockPrivateEgress = req.BlockPrivateEgress.Value == nil || *req.BlockPrivateEgress.Value
+	}
 	advanced, err = normalizeAdvanced(advanced, row.Runtime, &currentAdvanced)
 	if err != nil {
 		return ClusterDetail{}, err
 	}
+	// A new admin token must work as one before it replaces the stored one:
+	// the registration checks run with it, outside the transaction.
+	var newToken *adminTokenUpdate
+	if req.AdminToken != nil {
+		newToken, err = s.checkNewAdminToken(ctx, row, *req.AdminToken)
+		if err != nil {
+			return ClusterDetail{}, err
+		}
+	}
 
 	var updated db.Cluster
 	err = s.withTx(ctx, func(ctx context.Context) error {
-		dockerTimeout, maxCPU, maxMemory, maxDisk, idleStop, destroyIfIdle, maxAge, vmSlots := advancedParams(advanced)
+		dockerTimeout, maxCPU, maxMemory, maxDisk, idleStop, destroyIfIdle, maxAge, vmSlots, blockPrivate := advancedParams(advanced)
 		var err error
 		updated, err = s.queries(ctx).UpdateClusterSettings(ctx, db.UpdateClusterSettingsParams{
 			Domain:                domain,
@@ -596,6 +625,7 @@ func (s *Service) UpdateCluster(ctx context.Context, ref string, req UpdateClust
 			DestroyIfIdleFor:      destroyIfIdle,
 			MaxAge:                maxAge,
 			FirecrackerVmSlots:    vmSlots,
+			BlockPrivateEgress:    blockPrivate,
 			ID:                    row.ID,
 		})
 		if err != nil {
@@ -624,6 +654,21 @@ func (s *Service) UpdateCluster(ctx context.Context, ref string, req UpdateClust
 			changes["archive_snapshot_name"] = Change{From: row.ArchiveSnapshotName, To: updated.ArchiveSnapshotName}
 		}
 		advancedAuditChanges(changes, advancedFromRow(row), advancedFromRow(updated))
+		if newToken != nil {
+			if err := s.queries(ctx).UpdateClusterAdminToken(ctx, db.UpdateClusterAdminTokenParams{
+				AdminTokenEnc:   newToken.sealed,
+				AdminTokenID:    newToken.principalID,
+				AdminTokenLast4: newToken.last4,
+				ID:              row.ID,
+			}); err != nil {
+				return fmt.Errorf("update admin token: %w", err)
+			}
+			if err := s.storeCheck(ctx, row.ID, newToken.status, newToken.detail, newToken.version, newToken.checks); err != nil {
+				return err
+			}
+			// Only the last four characters, as the API shows them.
+			changes["admin_token"] = Change{From: "…" + row.AdminTokenLast4, To: "…" + newToken.last4}
+		}
 		if len(changes) == 0 {
 			return nil
 		}
@@ -638,7 +683,58 @@ func (s *Service) UpdateCluster(ctx context.Context, ref string, req UpdateClust
 	if err != nil {
 		return ClusterDetail{}, err
 	}
+	if newToken != nil && row.AdminTokenID != "" && row.AdminTokenID != newToken.principalID {
+		// The old token usually no longer works; when it still does, it
+		// must not outlive its replacement. Best effort.
+		callCtx, cancel := context.WithTimeout(ctx, requestCallTimeout)
+		if err := s.aerolvmClient(row.AdminURL, newToken.token).RevokeToken(callCtx, row.AdminTokenID); err != nil {
+			s.log.Info("revoke replaced admin token", "cluster", row.Slug, "err", err)
+		}
+		cancel()
+	}
 	return s.clusterDetail(ctx, updated.ID)
+}
+
+// adminTokenUpdate is a checked replacement admin token, sealed for storage,
+// with the checks it passed.
+type adminTokenUpdate struct {
+	token, principalID, last4 string
+	sealed                    []byte
+	status, detail, version   string
+	checks                    []Check
+}
+
+// checkNewAdminToken runs the registration checks against the cluster with a
+// replacement admin token and seals it. A token that fails a fatal check (not
+// admin on team *, or the cluster unreachable) is refused.
+func (s *Service) checkNewAdminToken(ctx context.Context, row db.Cluster, raw string) (*adminTokenUpdate, error) {
+	token := strings.TrimSpace(raw)
+	if token == "" {
+		return nil, invalidField("admin_token", "admin_token must not be empty")
+	}
+	checks, result := s.runChecks(ctx, clusterSpec{
+		Slug:        row.Slug,
+		AdminURL:    row.AdminURL,
+		EndpointURL: row.EndpointURL,
+		Runtime:     row.Runtime,
+		AdminToken:  token,
+	})
+	if result.fatal {
+		return nil, checkFailure(checks, row.Slug)
+	}
+	sealed, err := s.keyring.Seal([]byte(token))
+	if err != nil {
+		return nil, err
+	}
+	status, detail := summarizeChecks(checks)
+	version := result.version
+	if version == "" {
+		version = row.Version
+	}
+	return &adminTokenUpdate{
+		token: token, principalID: result.principalID, last4: last4(token), sealed: sealed,
+		status: status, detail: detail, version: version, checks: checks,
+	}, nil
 }
 
 // CheckCluster runs the checks again with the stored token and re-syncs nodes.
@@ -707,6 +803,13 @@ func (s *Service) CheckCluster(ctx context.Context, ref string) (ClusterDetail, 
 	if check, err := s.createPolicyCheck(ctx, row); err != nil {
 		return ClusterDetail{}, err
 	} else if check.Name != "" {
+		checks = append(checks, check)
+		status, detail = summarizeChecks(checks)
+		if healthFailed(checks) {
+			status = "unreachable"
+		}
+	}
+	if check := privateEgressCheck(row, result); check.Name != "" {
 		checks = append(checks, check)
 		status, detail = summarizeChecks(checks)
 		if healthFailed(checks) {
@@ -1840,4 +1943,31 @@ func parseVersion(v string) ([3]int, bool) {
 		out[i] = n
 	}
 	return out, true
+}
+
+// minEgressFloorVersion is the first AerolVM release whose egress operator
+// file holds the deny floor Lewbox writes to block private networks.
+const minEgressFloorVersion = "v0.7.0"
+
+// privateEgressCheck reports a cluster that blocks private egress but has a
+// member too old to enforce it. Whether each node wrote the floor is the
+// node settings check's job. It is omitted when the guard is off or the
+// members are unknown.
+func privateEgressCheck(row db.Cluster, result checkResult) Check {
+	if row.BlockPrivateEgress == 0 || !result.membersAvailable {
+		return Check{}
+	}
+	var old []string
+	for _, m := range result.members {
+		if m.Version != "" && !versionAtLeast(m.Version, minEgressFloorVersion) {
+			old = append(old, fmt.Sprintf("%s (%s)", memberName(m), m.Version))
+		}
+	}
+	if len(old) > 0 {
+		return Check{
+			Name:   "private_egress",
+			Detail: fmt.Sprintf("these nodes run AerolVM older than %s and may not keep sandboxes off private networks: %s; upgrade them", minEgressFloorVersion, strings.Join(old, ", ")),
+		}
+	}
+	return Check{Name: "private_egress", OK: true, Detail: "private networks blocked; every member runs AerolVM " + minEgressFloorVersion + " or later, which enforces it"}
 }

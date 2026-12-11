@@ -9,7 +9,7 @@ The orchestrator serves the console itself on the same port and origin as the AP
 
 ## Open it
 
-Open `http://<host>:8080/` in a browser. If the orchestrator listens somewhere else, use that address; `lewbox serve --port 8000` means `http://<host>:8000/`.
+Open `http://localhost:8080/` in a browser on the orchestrator's machine: by default `lewbox serve` listens on `127.0.0.1:8080` only. From another machine, open the address it listens on beyond loopback, such as `http://<host>:8080/` with `--listen :8080`, or your TLS proxy's URL. `lewbox serve --port 8000` means `http://<host>:8000/` on every interface.
 
 ### From source
 

@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -271,12 +272,13 @@ func installerCommand(env machine.Env, path string, args []string, secrets ...st
 // machineNodeFiles is the one place a cluster's node settings become the
 // files Lewbox writes: the policy's runtime, snapshot push when there is
 // storage, and the advanced settings.
-func machineNodeFiles(settings service.NodeSettings, mode string) machine.NodeFiles {
+func machineNodeFiles(settings service.NodeSettings, state machine.State) machine.NodeFiles {
 	files := machine.NodeFiles{
-		Runtime:  settings.Runtime,
-		Advanced: machineAdvanced(settings.AdvancedSettings),
+		Runtime:      settings.Runtime,
+		Advanced:     machineAdvanced(settings.AdvancedSettings),
+		LoopbackOnly: state.LoopbackOnly(),
 	}
-	if settings.Storage != nil && mode != machine.ModeLocal {
+	if settings.Storage != nil && state.Mode != machine.ModeLocal {
 		files.PushEnv = machine.PushEnv(settings.ClusterID)
 	}
 	return files
@@ -285,10 +287,11 @@ func machineNodeFiles(settings service.NodeSettings, mode string) machine.NodeFi
 // defaultNodeFiles is what a node applies before its cluster is registered, or
 // when this install is in no cluster: Lewbox's defaults and this install's
 // runtime.
-func defaultNodeFiles(runtime string) machine.NodeFiles {
+func defaultNodeFiles(state machine.State) machine.NodeFiles {
 	return machine.NodeFiles{
-		Runtime:  runtime,
-		Advanced: machineAdvanced(service.DefaultAdvancedSettings()),
+		Runtime:      state.Runtime,
+		Advanced:     machineAdvanced(service.DefaultAdvancedSettings()),
+		LoopbackOnly: state.LoopbackOnly(),
 	}
 }
 
@@ -304,6 +307,7 @@ func machineAdvanced(a service.AdvancedSettings) machine.AdvancedSettings {
 		DestroyIfIdleFor:   a.DestroyIfIdleFor,
 		MaxAge:             a.MaxAge,
 		FirecrackerVMSlots: a.FirecrackerVMSlots,
+		BlockPrivateEgress: a.BlockPrivateEgress,
 	}
 }
 
@@ -317,6 +321,7 @@ func (a *app) applySettings(ctx context.Context, runner machine.Runner, files ma
 	if err != nil {
 		return changed, err
 	}
+	a.applied = &files
 	if changed {
 		a.say("  ✓ wrote %s, %s and %s, restarted sandboxd", machine.CreatePolicyFile, machine.EnvironmentFile, machine.DropInFile)
 	} else {
@@ -421,4 +426,29 @@ func executablePath(fn func() (string, error)) (string, error) {
 		return "", fmt.Errorf("resolve %s: %w", path, err)
 	}
 	return resolved, nil
+}
+
+// reportExposed tells the operator of a loopback-only install which ports
+// still listen on every interface. Lewbox binds AerolVM's API, SSH gateway
+// and cluster ports to 127.0.0.1 there, but sandboxes need the egress proxy,
+// DNS and Caddy on the host's other addresses. Best effort: without ss it
+// says nothing.
+func (a *app) reportExposed(ctx context.Context, state machine.State) {
+	if !state.LoopbackOnly() {
+		return
+	}
+	out, err := a.host().runner.Output(ctx, machine.Cmd{Name: "ss", Args: []string{"-ltnH"}})
+	if err != nil {
+		return
+	}
+	ports := machine.WildcardPorts(string(out))
+	if len(ports) == 0 {
+		return
+	}
+	names := make([]string, len(ports))
+	for i, p := range ports {
+		names[i] = strconv.Itoa(p)
+	}
+	a.say("  ! still listening on every interface: TCP %s (sandboxes need some of these on the host's own addresses).", strings.Join(names, ", "))
+	a.say("    On a machine others can reach, run: lewbox firewall enable")
 }

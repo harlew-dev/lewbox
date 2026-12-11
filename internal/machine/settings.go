@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/netip"
 	"strconv"
 	"strings"
 	"time"
@@ -23,6 +24,9 @@ const (
 	DropInDir = "/etc/systemd/system/sandboxd.service.d"
 	// DropInFile is the drop-in itself.
 	DropInFile = DropInDir + "/lewbox.conf"
+	// EgressFile is the AerolVM egress operator file Lewbox writes when the
+	// cluster blocks private networks: only a deny floor.
+	EgressFile = "/etc/sandboxd/lewbox-egress.yaml"
 
 	// healthTimeout bounds a wait for sandboxd to answer /health.
 	healthTimeout = 3 * time.Minute
@@ -40,6 +44,7 @@ type AdvancedSettings struct {
 	DestroyIfIdleFor   string
 	MaxAge             string
 	FirecrackerVMSlots *int64
+	BlockPrivateEgress bool
 }
 
 // NodeFiles is everything that decides Lewbox's files on a node: the create
@@ -50,6 +55,14 @@ type NodeFiles struct {
 	Runtime  string
 	PushEnv  string // machine.PushEnv(cluster ID), or "" without storage
 	Advanced AdvancedSettings
+	// LoopbackOnly binds AerolVM's API, SSH gateway and cluster ports to
+	// 127.0.0.1: for local mode and a loopback public host, where nothing
+	// off this machine should reach them.
+	LoopbackOnly bool
+	// Resolvers are the DNS servers this node hands its sandboxes. The
+	// private-network floor leaves each one open, or sandboxes lose DNS.
+	// ApplySettings reads them from the node when the floor is on.
+	Resolvers []netip.Addr
 }
 
 // EnvFileContent is Lewbox's env file: identity mode, long token lifetimes,
@@ -78,9 +91,26 @@ func (f NodeFiles) EnvFileContent() string {
 	if f.Advanced.FirecrackerVMSlots != nil && f.Runtime == "firecracker" {
 		b.WriteString("SB_FIRECRACKER_TAP_POOL_SIZE=" + strconv.FormatInt(*f.Advanced.FirecrackerVMSlots, 10) + "\n")
 	}
+	if f.Advanced.BlockPrivateEgress {
+		b.WriteString("SB_EGRESS_OPERATOR_FILE=" + EgressFile + "\n")
+	}
+	if f.LoopbackOnly {
+		b.WriteString(LoopbackEnv)
+	}
 	b.WriteString(f.PushEnv)
 	return b.String()
 }
+
+// LoopbackEnv binds the listeners nothing off this machine needs to
+// 127.0.0.1, at AerolVM's default ports. Sandboxes never use them: they reach
+// the host's egress proxy, DNS and ports 80 and 443, which stay where AerolVM
+// puts them.
+const LoopbackEnv = "SB_API_HOST=127.0.0.1\n" +
+	"SB_SSH_LISTEN_ADDR=127.0.0.1:2220\n" +
+	"SB_RAFT_BIND_ADDR=127.0.0.1:7000\n" +
+	"SB_GOSSIP_BIND_ADDR=127.0.0.1:7001\n" +
+	"SB_CLUSTER_INTERNAL_LISTEN=127.0.0.1:7002\n" +
+	"SB_CLUSTER_JOIN_LISTEN_ADDR=127.0.0.1:7003\n"
 
 // CreatePolicyContent is the create policy that allows only the cluster's
 // runtime, plus any sandbox size caps. AerolVM refuses every create if the
@@ -134,13 +164,34 @@ func ApplySettings(ctx context.Context, runner Runner, baseURL string, sleep fun
 	policy, _ := readFile(output, CreatePolicyFile)
 	envFile, _ := readFile(output, EnvironmentFile)
 	dropIn, _ := readFile(output, DropInFile)
+	egress, egressErr := readFile(output, EgressFile)
 	changed := false
 
-	// The policy goes before the env file that points sandboxd at it.
+	// The policy and the egress file go before the env file that points
+	// sandboxd at them.
 	policyContent := files.CreatePolicyContent()
 	envFileContent := files.EnvFileContent()
 	if policy != policyContent {
 		if err := writeFile(run, CreatePolicyFile, "0644", policyContent); err != nil {
+			return false, err
+		}
+		changed = true
+	}
+	if files.Advanced.BlockPrivateEgress {
+		if files.Resolvers == nil {
+			files.Resolvers = nodeResolvers(output)
+		}
+		content := files.EgressContent()
+		if egress != content {
+			if err := writeFile(run, EgressFile, "0644", content); err != nil {
+				return false, err
+			}
+			changed = true
+		}
+	} else if egressErr == nil {
+		// The guard is off: the env file no longer names the file, so
+		// remove it rather than leave a floor nobody reads.
+		if err := run(Cmd{Name: "rm", Args: []string{"-f", EgressFile}, Sudo: true}); err != nil {
 			return false, err
 		}
 		changed = true

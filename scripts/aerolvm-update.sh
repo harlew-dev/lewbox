@@ -11,9 +11,11 @@
 #   scripts/aerolvm-update.sh --revert-on-fail
 #   scripts/aerolvm-update.sh --force         # run even when already up to date
 #
-# It edits internal/aerolvm/release.go, internal/machine/source.go and
-# docs/platform/setup/requirements.md, then regenerates the E2B compatibility
-# page (make test fails without it), and runs the dev-cluster e2e on the new
+# It edits internal/aerolvm/release.go, internal/machine/source.go,
+# docs/platform/setup/requirements.md and the pinned version and installer
+# SHA-256 in docs/platform/reference/configuration.md, then regenerates the E2B
+# compatibility page (make test fails without it; it also fails while any other
+# doc names an AerolVM version that is not the pin), and runs the dev-cluster e2e on the new
 # pin and along the upgrade path from the old one. Logs land in
 # deploy/dev-cluster/.cache/aerolvm-update/<timestamp>/.
 #
@@ -25,6 +27,7 @@ ROOT="$(cd "$HERE/.." && pwd)"
 RELEASE_GO="$ROOT/internal/aerolvm/release.go"
 SOURCE_GO="$ROOT/internal/machine/source.go"
 REQUIREMENTS="$ROOT/docs/platform/setup/requirements.md"
+CONFIGURATION="$ROOT/docs/platform/reference/configuration.md"
 E2B_PAGE="$ROOT/docs/platform/reference/e2b-compatibility.md"
 DEV_CLUSTER="$ROOT/deploy/dev-cluster"
 LOG_ROOT="$DEV_CLUSTER/.cache/aerolvm-update"
@@ -141,7 +144,7 @@ mkdir -p "$LOG_DIR"
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/aerolvm-update.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 
-EDIT_FILES=("$RELEASE_GO" "$SOURCE_GO" "$REQUIREMENTS")
+EDIT_FILES=("$RELEASE_GO" "$SOURCE_GO" "$REQUIREMENTS" "$CONFIGURATION")
 BACKUP_FILES=("${EDIT_FILES[@]}" "$E2B_PAGE")
 BACKED_UP=false
 E2B_RAN=false
@@ -234,12 +237,18 @@ apply_pin() {
 		abort_fail "expected exactly one PinnedInstallSHA256 line in internal/machine/source.go; nothing was edited"
 	[[ $(occurrences "$REQUIREMENTS" "Lewbox installs $PIN by default") == 1 ]] ||
 		abort_fail "expected exactly one \"Lewbox installs $PIN by default\" line in ${REQUIREMENTS#"$ROOT"/}; nothing was edited"
+	[[ $(occurrences "$CONFIGURATION" "installs AerolVM **$PIN** by default") == 1 ]] ||
+		abort_fail "expected exactly one \"installs AerolVM **$PIN** by default\" in ${CONFIGURATION#"$ROOT"/}; nothing was edited"
+	[[ $(occurrences "$CONFIGURATION" "\`$old_install\`") == 1 ]] ||
+		abort_fail "expected the installer SHA-256 $old_install exactly once in ${CONFIGURATION#"$ROOT"/}; nothing was edited"
 
 	backup_files
 	replace_once "$RELEASE_GO" "PinnedVersion = \"$PIN\"" "PinnedVersion = \"$TARGET\""
 	replace_once "$RELEASE_GO" "PinnedChecksumsSHA256 = \"$old_sums\"" "PinnedChecksumsSHA256 = \"$NEW_CHECKSUMS_SHA256\""
 	replace_once "$SOURCE_GO" "PinnedInstallSHA256 = \"$old_install\"" "PinnedInstallSHA256 = \"$NEW_INSTALL_SHA256\""
 	replace_once "$REQUIREMENTS" "Lewbox installs $PIN by default" "Lewbox installs $TARGET by default"
+	replace_once "$CONFIGURATION" "installs AerolVM **$PIN** by default" "installs AerolVM **$TARGET** by default"
+	replace_once "$CONFIGURATION" "\`$old_install\`" "\`$NEW_INSTALL_SHA256\`"
 
 	[[ $(read_pin) == "$TARGET" ]] || abort_fail "PinnedVersion did not become $TARGET"
 	[[ $(read_const PinnedChecksumsSHA256 "$RELEASE_GO") == "$NEW_CHECKSUMS_SHA256" ]] ||

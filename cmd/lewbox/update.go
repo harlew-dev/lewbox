@@ -202,7 +202,7 @@ func (a *app) updateAerolVM(ctx context.Context, o *updateOptions) error {
 	// The cluster's node settings decide the runtime, advanced settings and
 	// push lines. A node in a cluster must reach the orchestrator: writing
 	// guessed files over the cluster's would be worse than not upgrading.
-	files := defaultNodeFiles(state.Runtime)
+	files := defaultNodeFiles(state)
 	if state.Cluster != "" {
 		b, _, err := a.resolve(ctx)
 		if err != nil {
@@ -212,7 +212,7 @@ func (a *app) updateAerolVM(ctx context.Context, o *updateOptions) error {
 		if err != nil {
 			return err
 		}
-		files = machineNodeFiles(settings, state.Mode)
+		files = machineNodeFiles(settings, state)
 	}
 	if _, err := a.applySettings(ctx, a.host().runner, files); err != nil {
 		return err

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   dnsRecordsOffCommand,
+  emptyAdvancedForm,
   installCommand,
   joinClusterCommand,
   newClusterCommand,
@@ -107,6 +108,7 @@ describe('newClusterCommand', () => {
     const advanced = {
       docker_timeout: '1h', max_sandbox_cpu: '4', max_sandbox_memory_mb: '4096', max_sandbox_disk_gb: '',
       idle_stop_minutes: '30', destroy_if_idle_for: '24h', max_age: '', firecracker_vm_slots: '512',
+      block_private_egress: 'on' as const,
     }
     expect(
       newClusterCommand({ ...defaults, node: 'node-1', slug: 'lab', storageProfile: '', stopPolicy: 'keep', runtime: 'firecracker', advanced }),
@@ -123,6 +125,14 @@ describe('newClusterCommand', () => {
         advanced: { ...advanced, max_sandbox_cpu: '0.5', firecracker_vm_slots: '128' },
       }),
     ).toContain('--max-sandbox-cpu <max-sandbox-cpu>')
+  })
+
+  it('passes --block-private-egress=false only when it is turned off', () => {
+    const options = { ...defaults, node: 'node-1', slug: 'lab', storageProfile: '', stopPolicy: 'keep' as const }
+    expect(newClusterCommand({ ...options, advanced: emptyAdvancedForm })).not.toContain('--block-private-egress')
+    expect(
+      newClusterCommand({ ...options, advanced: { ...emptyAdvancedForm, block_private_egress: 'off' } }),
+    ).toBe('lewbox node add node-1 --new-cluster lab --block-private-egress=false')
   })
 })
 

@@ -171,6 +171,34 @@ else
 	pass "a docker cluster: the policy allows docker, as the creates above show"
 fi
 
+step "sandboxes can't reach private networks, even when their own policy allows it"
+for n in node-1 node-2; do
+	compose exec -T "$n" grep -qx 'SB_EGRESS_OPERATOR_FILE=/etc/sandboxd/lewbox-egress.yaml' /etc/sandboxd/lewbox.env && pass "$n env names the egress file" || fail "$n egress env"
+	compose exec -T "$n" grep -q -- '- 192.168.0.0/16' /etc/sandboxd/lewbox-egress.yaml && pass "$n deny floor written" || fail "$n egress file"
+done
+# The orchestrator (172.30.0.10) stands in for a machine on the operator's LAN.
+private_url="http://172.30.0.10:8080/v0/health"
+exec_in() {
+	curl -fsS -X POST -H "Authorization: Bearer $runner" -H 'Content-Type: application/json' \
+		"http://127.0.0.1:21202/v1/sandboxes/$1/toolbox/process/execute" \
+		-d "{\"command\":\"timeout 15 wget -q -O /dev/null $2\"}" | jq -r .exit_code
+}
+ids=()
+s=$(curl -fsS -X POST -H "Authorization: Bearer $runner" -H 'Content-Type: application/json' http://127.0.0.1:21202/v1/sandboxes \
+	-d "{\"name\":\"e2e-egress-open\",\"image\":\"alpine:3.20\",\"runtime\":\"$RUNTIME\"}")
+expect "sandbox with no egress policy started" '.status == "started"' "$s"
+open_id=$(jq -r .id <<<"$s"); ids+=("$open_id")
+[[ $(exec_in "$open_id" http://example.com) == 0 ]] && pass "the internet, and DNS, still work" || fail "a sandbox lost the internet or DNS"
+code=$(exec_in "$open_id" "$private_url")
+[[ -n $code && $code != 0 && $code != null ]] && pass "a private address is blocked" || fail "a sandbox reached $private_url (exit $code)"
+s=$(curl -fsS -X POST -H "Authorization: Bearer $runner" -H 'Content-Type: application/json' http://127.0.0.1:21202/v1/sandboxes \
+	-d "{\"name\":\"e2e-egress-optin\",\"image\":\"alpine:3.20\",\"runtime\":\"$RUNTIME\",\"network_allow_out\":[\"172.30.0.0/24\",\"example.com\"]}")
+expect "sandbox whose policy allows the private network started" '.status == "started"' "$s"
+optin_id=$(jq -r .id <<<"$s"); ids+=("$optin_id")
+code=$(exec_in "$optin_id" "$private_url")
+[[ -n $code && $code != 0 && $code != null ]] && pass "its own policy can't open the private network" || fail "a sandbox's policy opened $private_url (exit $code)"
+for id in "${ids[@]}"; do curl -fsS -o /dev/null -X DELETE -H "Authorization: Bearer $runner" "http://127.0.0.1:21201/v1/sandboxes/$id" || true; done
+
 step "firewall enable: ufw with Lewbox's ports, the cluster ports from the private network only"
 compose exec -T node-1 ufw allow 5555/tcp >/dev/null # a rule Lewbox doesn't set
 if lb node-1 firewall enable >/dev/null 2>&1; then fail "other rules were handled without asking"; else pass "other rules need --reset outside a terminal"; fi

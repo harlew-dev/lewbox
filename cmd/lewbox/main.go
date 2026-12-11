@@ -32,6 +32,7 @@ import (
 	"github.com/harlew-dev/lewbox/internal/client"
 	"github.com/harlew-dev/lewbox/internal/db"
 	"github.com/harlew-dev/lewbox/internal/httpapi"
+	"github.com/harlew-dev/lewbox/internal/machine"
 	"github.com/harlew-dev/lewbox/internal/secrets"
 	"github.com/harlew-dev/lewbox/internal/service"
 )
@@ -164,8 +165,12 @@ type app struct {
 	jsonFlag    bool
 	yes         bool
 	contextName string
-	apiURL      string
-	org         string
+
+	// applied is the node files this command last applied on this machine,
+	// so a later step that would write the same files skips the pass.
+	applied *machine.NodeFiles
+	apiURL  string
+	org     string
 
 	cfg *cliconfig.Store
 	hd  *hostDeps
@@ -574,6 +579,7 @@ func newClusterCmd(a *app) *cobra.Command {
 		maxSandboxCPU                               float64
 		maxSandboxMemoryMB, maxSandboxDiskGB        int64
 		idleStopMinutes, firecrackerVMSlots         int64
+		blockPrivateEgress                          bool
 	)
 	add := &cobra.Command{
 		Use:     "add <slug>",
@@ -618,6 +624,10 @@ func newClusterCmd(a *app) *cobra.Command {
 					value := firecrackerVMSlots
 					req.FirecrackerVMSlots = &value
 				}
+				if cmd.Flags().Changed("block-private-egress") {
+					value := blockPrivateEgress
+					req.BlockPrivateEgress = &value
+				}
 				return b.AddCluster(ctx, req)
 			})(cmd, args)
 		},
@@ -635,6 +645,7 @@ func newClusterCmd(a *app) *cobra.Command {
 	add.Flags().StringVar(&destroyIfIdleFor, "destroy-if-idle-for", "", "delete a sandbox idle this long, at most 720h (default: off)")
 	add.Flags().StringVar(&maxAge, "max-age", "", "delete a sandbox this old, at most 720h (default: off)")
 	add.Flags().Int64Var(&firecrackerVMSlots, "firecracker-vm-slots", 0, "Firecracker TAP pool size, 256-1024 (default: AerolVM's 256)")
+	add.Flags().BoolVar(&blockPrivateEgress, "block-private-egress", true, "keep sandboxes off private networks (=false to allow them)")
 	_ = add.MarkFlagRequired("admin-url")
 	_ = add.MarkFlagRequired("admin-token-stdin")
 
@@ -702,6 +713,7 @@ func newClusterCmd(a *app) *cobra.Command {
 	var setRetention, setSnapshotName string
 	var setDockerTimeout, setMaxSandboxCPU, setMaxSandboxMemoryMB, setMaxSandboxDiskGB string
 	var setIdleStopMinutes, setDestroyIfIdleFor, setMaxAge, setFirecrackerVMSlots string
+	var setBlockPrivateEgress, setAdminTokenStdin bool
 	set := &cobra.Command{
 		Use:   "set <id|slug>",
 		Short: "Change a cluster's DNS and storage settings (PATCH /v0/clusters/{cluster})",
@@ -802,13 +814,24 @@ func newClusterCmd(a *app) *cobra.Command {
 				}
 				req.FirecrackerVMSlots = value
 			}
+			if cmd.Flags().Changed("block-private-egress") {
+				req.BlockPrivateEgress = service.OptionalOf(setBlockPrivateEgress)
+			}
+			if setAdminTokenStdin {
+				token, err := readSecret(cmd, true, "--admin-token-stdin")
+				if err != nil {
+					return err
+				}
+				req.AdminToken = &token
+			}
 			if req.Domain == nil && req.DNSProfile == nil && req.DNSRecords == nil &&
 				req.StorageProfile == nil && req.StopPolicy == nil &&
 				req.ArchiveLocalRetention == nil && req.ArchiveSnapshotName == nil &&
 				!req.DockerTimeout.Set && !req.MaxSandboxCPU.Set && !req.MaxSandboxMemoryMB.Set &&
 				!req.MaxSandboxDiskGB.Set && !req.IdleStopMinutes.Set && !req.DestroyIfIdleFor.Set &&
-				!req.MaxAge.Set && !req.FirecrackerVMSlots.Set {
-				return usagef("nothing to change: pass --domain, --dns-profile, --dns-records, --storage-profile, --stop-policy, --archive-local-retention, --archive-snapshot-name or an advanced setting")
+				!req.MaxAge.Set && !req.FirecrackerVMSlots.Set && !req.BlockPrivateEgress.Set &&
+				req.AdminToken == nil {
+				return usagef("nothing to change: pass --domain, --dns-profile, --dns-records, --storage-profile, --stop-policy, --archive-local-retention, --archive-snapshot-name, --admin-token-stdin or an advanced setting")
 			}
 			return a.call(func(ctx context.Context, b backend.Backend, args []string) (any, error) {
 				return b.UpdateCluster(ctx, args[0], req)
@@ -830,6 +853,8 @@ func newClusterCmd(a *app) *cobra.Command {
 	set.Flags().StringVar(&setDestroyIfIdleFor, "destroy-if-idle-for", "", "delete a sandbox idle this long, at most 720h (none turns it off)")
 	set.Flags().StringVar(&setMaxAge, "max-age", "", "delete a sandbox this old, at most 720h (none turns it off)")
 	set.Flags().StringVar(&setFirecrackerVMSlots, "firecracker-vm-slots", "", "Firecracker TAP pool size, 256-1024 (raise only)")
+	set.Flags().BoolVar(&setBlockPrivateEgress, "block-private-egress", true, "keep sandboxes off private networks (=false to allow them)")
+	set.Flags().BoolVar(&setAdminTokenStdin, "admin-token-stdin", false, "replace the cluster's admin token with one read from stdin (it must pass the registration checks)")
 
 	nodeSettings := &cobra.Command{
 		Use:   "node-settings <id|slug>",
@@ -862,7 +887,7 @@ func newClusterCmd(a *app) *cobra.Command {
 	}
 	metrics.Flags().StringVar(&metricsRange, "range", "24h", "24h, 7d or 30d")
 
-	cluster.AddCommand(add, list, get, check, set, health, metrics, remove, joinCommand, nodeSettings, newClusterUpgradeCmd(a))
+	cluster.AddCommand(add, list, get, check, set, health, metrics, remove, joinCommand, nodeSettings, newClusterUpgradeCmd(a), newClusterRepairCmd(a))
 	return cluster
 }
 

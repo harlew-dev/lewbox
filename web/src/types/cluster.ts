@@ -18,6 +18,8 @@ export interface AdvancedSettings {
   destroy_if_idle_for: string
   max_age: string
   firecracker_vm_slots: number | null
+  // Keeps sandboxes off private networks. On by default.
+  block_private_egress: boolean
 }
 
 export interface Cluster extends AdvancedSettings {
@@ -179,4 +181,5 @@ export interface ClusterUpdate {
   destroy_if_idle_for?: string | null
   max_age?: string | null
   firecracker_vm_slots?: number | null
+  block_private_egress?: boolean | null
 }
