@@ -34,11 +34,11 @@ scripts/aerolvm-update.sh             # latest release
 scripts/aerolvm-update.sh --version v0.7.7 --firecracker
 ```
 
-It resolves the target (or takes `--version`), refuses a downgrade, and validates the tag before using it. It downloads the release's `checksums.txt`, `install.sh` and `release.json` over HTTPS, checks `install.sh` and `release.json` against their lines, and checks `release.json` names the tag; anything missing or mismatched fails before a file is edited. It then rewrites `PinnedVersion` and `PinnedChecksumsSHA256` in `internal/aerolvm/release.go`, `PinnedInstallSHA256` in `internal/machine/source.go` and the default-version line in `docs/platform/setup/requirements.md`, failing if a pattern does not match exactly once.
+It resolves the target (or takes `--version`), refuses a downgrade, and validates the tag before using it. It downloads the release's `checksums.txt`, `install.sh` and `release.json` over HTTPS, checks `install.sh` and `release.json` against their lines, and checks `release.json` names the tag; anything missing or mismatched fails before a file is edited. It then rewrites `PinnedVersion` and `PinnedChecksumsSHA256` in `internal/aerolvm/release.go`, `PinnedInstallSHA256` in `internal/machine/source.go`, the default-version line in `docs/platform/setup/requirements.md`, and the pinned version and installer SHA-256 in `docs/platform/reference/configuration.md`, failing if a pattern does not match exactly once. Other docs pages that name the old version in prose are not rewritten: `make test` (`TestDocsNameThePinnedAerolVM`) fails until they name the new pin, so fix those by hand.
 
 On a bump the page cannot stay stale, so it then runs `deploy/dev-cluster/e2b-compat.sh` (both runtimes; needs `/dev/kvm`), which regenerates `docs/platform/reference/e2b-compatibility.md`, then `make test`, then the dev-cluster e2e on the new pin (Docker) and once more with `LEWBOX_DEV_AEROLVM_VERSION=<old pin> LEWBOX_DEV_UPGRADE_VERSION=<new pin>`, the rolling upgrade operators will take. `--quick` skips the e2e runs but not the E2B page; `--e2b` forces the page when already up to date; `--firecracker` adds a Firecracker e2e. It stops at the first failing step; later steps show `SKIP`. Logs land in `deploy/dev-cluster/.cache/aerolvm-update/<timestamp>/`.
 
-The summary ends in `UPDATED AerolVM vA → vB · all checks PASS` or `FAIL <step> (log: …)`. On failure it keeps the bump for debugging and lists the changed files unless `--revert-on-fail` is given, which restores the backed-up files. Exit codes: 0 updated/up to date, 1 failure, 2 usage, 3 update available (`--check`). The pin change makes the next Lewbox release a minor one (see Versioning) and gets the usual upgrade note, always last: `AerolVM moves from vA to vB: run lewbox update --aerolvm on each node, one at a time.`
+The summary ends in `UPDATED AerolVM vA → vB · all checks PASS` or `FAIL <step> (log: …)`. On failure it keeps the bump for debugging and lists the changed files unless `--revert-on-fail` is given, which restores the backed-up files. Exit codes: 0 updated/up to date, 1 failure, 2 usage, 3 update available (`--check`). The pin change makes the next Lewbox release a minor one (see Versioning) and gets the usual upgrade note, always last (see Upgrade notes).
 
 ## CI
 
@@ -79,14 +79,14 @@ In this order:
 1. The migrations line, always first: `**No database migrations.**`, or name each new migration and say what it changes. The VPS deploy backs up first, migrations don't roll back, and rolling back means restoring the `pre-<tag>` backup.
 2. What to update: the orchestrator (`lewbox update` or `ship deploy lewbox`), the CLI on nodes, and `lewbox node configure` when node-side files changed.
 3. What to do if the bug already happened, and anything transient the operator may still see (caches, the next check).
-4. The AerolVM pin, always last: `AerolVM stays pinned at v0.7.0.` or `AerolVM moves from vA to vB: run lewbox update --aerolvm on each node, one at a time.`
+4. The AerolVM pin, always last: `AerolVM stays pinned at <pin>.` or `AerolVM moves from vA to vB: run lewbox update --aerolvm on a one-node cluster, or lewbox cluster upgrade <slug> for a cluster of several nodes, one cluster at a time.`, plus any known AerolVM upgrade bug for that range.
 
 In **Tested**, the dev cluster runs in IP mode, so domain mode is covered only by the unit tests unless the user says they checked a real node.
 
 ## Build
 
 ```bash
-make release VERSION=vX.Y.Z      # builds web/dist, then release/: both binaries, release.json, checksums.txt
+make release VERSION=vX.Y.Z      # builds web/dist, then release/: both binaries, install.sh, release.json, checksums.txt
 cat release/release.json         # {"version":"vX.Y.Z","aerolvm_version":"<PinnedVersion>"}
 (cd release && sha256sum -c checksums.txt)
 ./release/lewbox_linux_amd64 version    # must print vX.Y.Z
