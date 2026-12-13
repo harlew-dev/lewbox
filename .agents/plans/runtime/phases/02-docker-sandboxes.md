@@ -20,11 +20,12 @@ This is the core of the product: a sandbox the E2B SDK can create, run commands 
 5. Sandbox timeouts: a sandbox is killed when its timeout passes, unless it's extended.
 6. `lewbox key create` (CLI, local only) makes an API key. Only its hash is stored.
 7. `lewbox install --headless` checks for Docker and offers to install the distribution's Docker package (`--yes` to accept without asking). `--runtime=docker` is the only runtime until phase 05.
-8. Endpoints on one machine, as in the [README](../README.md#endpoints): `api.<domain>` and `<port>-<sandbox id>.<domain>` through the node's proxy. With no domain set they use `sslip.io`-style names over plain HTTP; phase 04 adds DNS profiles and TLS.
+8. Endpoints on one machine, as in the [README](../README.md#endpoints): `api.<domain>` and `<port>-<sandbox id>.<domain>` through the node's proxy, over HTTPS. With no domain set, the domain is `<cluster>.lewbox.internal`, answered by the node's built-in DNS, with a certificate from the cluster's own CA. The installer points this machine's systemd-resolved at it, so the SDK works here with no setup.
+9. `lewbox ca export` prints the cluster CA, for other machines to trust.
 
 ## MVP
 
-Features 1–8. Done when the E2B SDK suite passes against a one-line install.
+Features 1–9. Done when the E2B SDK suite passes against a one-line install.
 
 ## Optional
 
@@ -93,7 +94,7 @@ None given.
 | **2** | **In-sandbox agent language** | **Go first**, with a 15 MB idle budget measured in CI. Rewrite in Rust only if it misses the budget; its protocol is its only interface |
 | 3 | Which E2B SDK versions to support | The current major versions of the Python and TypeScript SDKs, pinned in CI and moved forward deliberately |
 | 4 | Build Optional 1 (private ports)? | Yes, the SDKs expect them |
-| 5 | Names before phase 04 | `sslip.io`-style names over plain HTTP (README Decision 15), or `--domain` with your own wildcard record. `localhost` names won't work for SDKs on other machines |
+| 5 | Names before phase 04 | `<cluster>.lewbox.internal` with the built-in DNS and the cluster CA (README Decision 15), or `--domain` with your own wildcard record and certificate |
 
 ## Not included
 
@@ -110,5 +111,6 @@ The phase is done when all of these pass:
 - [ ] The runtime conformance suite passes on the fake and on Docker.
 - [ ] The isolation tests pass: no route to the host, the metadata IP, private ranges or other sandboxes; ENOSPC past the disk size; the memory limit holds.
 - [ ] A sandbox past its timeout is gone within 5 s of it.
+- [ ] With no domain set, the SDK on the same machine works over HTTPS with no setup, and on a second machine after one resolver line and trusting `lewbox ca export`, with no internet access.
 - [ ] The in-sandbox agent uses under 15 MB resident when idle.
 - [ ] Sandbox create time is recorded and compared with AerolVM's (README Decision 9).

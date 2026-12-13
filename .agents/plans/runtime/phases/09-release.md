@@ -87,7 +87,7 @@ The 1.0 end goal is met when all of these pass on fresh machines with the publis
 - [ ] `curl -fsSL {url}/install.sh | sh -s -- --dashboard-only` on a fresh VPS gives a console over HTTPS.
 - [ ] For two clusters, the console's "Add server" line run on 3 fresh machines each (one cluster Firecracker, one Docker, all behind NAT with no inbound management port) has every machine online in the console within 60 s of its command finishing.
 - [ ] A customer signs up, makes a key, and the E2B SDK runs, pauses and resumes a sandbox in each region, with the same ID after resume on another node.
-- [ ] Powering off a node loses only work since each sandbox's last backup.
+- [ ] Powering off a node loses only about a minute of work: each sandbox comes back from its latest background sync.
 - [ ] Stopping the dashboard doesn't interrupt any customer; restarting it shows every second of usage.
 - [ ] `curl -fsSL {url}/install.sh | sh` on one fresh machine, accepting the form's defaults, gives a single node, and the E2B SDK works against it within 5 minutes of starting.
 - [ ] `curl -fsSL {url}/install.sh | sh -s -- --headless` gives a cluster with no dashboard that the CLI and the E2B SDK drive.

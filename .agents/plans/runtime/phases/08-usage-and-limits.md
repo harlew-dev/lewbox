@@ -17,7 +17,7 @@ The user's words: "better limits like E2B where we charge per-second, instead of
 2. The controller turns them into per-second usage per sandbox and workspace: vCPU-seconds, GiB-seconds of memory, sandbox-seconds.
 3. Snapshot and backup storage is metered in GiB-seconds from the chunks each workspace references.
 4. The dashboard pulls usage over the link with a cursor: never lost, never counted twice.
-5. **Plan limits:** concurrent sandboxes, maximum vCPU, memory and disk per sandbox, maximum sandbox lifetime, snapshot and backup storage, minimum backup interval.
+5. **Plan limits:** concurrent sandboxes, maximum vCPU, memory and disk per sandbox, maximum sandbox lifetime, snapshot and backup storage, minimum sync interval, maximum backups kept.
 6. **Allowance (optional per plan):** for example 500 vCPU-hours a month. When it runs out, the workspace's running sandboxes are paused and new ones refused until the next period or a raise.
 7. The portal and console show usage to the second, with charts as on `main`, and each limit as a meter.
 8. A limit refused returns 429 with the limit's name and value.

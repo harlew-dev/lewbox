@@ -22,6 +22,8 @@ Then: no flag for a single node ("if you just dont pass a cluster"), and "keep -
 
 Then: "maybe also rename 'orchestrator' to 'dashboard'", and how endpoint URLs work: the [Endpoints](#endpoints) section.
 
+Then: "we shouldn't be dependant on sslip.io, for local development or closed-network", and background syncing "every say 1 minute, one running per-sandbox at a time [...] it shouldnt impact performance of the sandbox [...] ideally the uploading doesn't use the RAM memory": the [Endpoints](#endpoints) section and [phase 06](phases/06-snapshots.md).
+
 > "the end goal of the application is: 1 line install: {url}/install.sh (with optional auto-join a cluster or orchestrator) --orchestrator-url={x} --cluster={name} --cluster-token={token} so you run it, joins cluster, and its online. [...] easier to install. kept simple and minimalistic."
 
 Restated: one Go binary, `lewbox`, plays three roles. A machine can run any of them, or all three.
@@ -95,7 +97,8 @@ Customers never call the dashboard for sandboxes. **Each cluster has its own dom
   - controller down: create, list and pause fail, but traffic to running sandboxes keeps flowing, because every node holds the sandbox-to-node map;
   - dashboard down: customers notice nothing;
   - a node down: DNS drops it, the rest keep serving, and its sandboxes come back from backups (phase 07).
-- **No domain set** (trials, LAN installs): names use a wildcard IP-to-name service, `api.10-0-0-5.sslip.io`, over plain HTTP, and the console asks for a domain and DNS profile to turn on HTTPS (Decision 15). `localhost` names won't do: the SDK needs a wildcard name that other machines can resolve.
+- **No domain set** (local development, closed networks): the cluster's domain is `<cluster>.lewbox.internal` (`.internal` is reserved for private networks). Every node answers DNS for that zone, and the cluster's **own certificate authority** issues its wildcard certificate (Decisions 15 and 18). On the machine itself, the installer adds a systemd-resolved drop-in that sends `~lewbox.internal` to Lewbox, so the SDK works there with no setup. Other machines add one conditional-forward line to their LAN DNS (router, Pi-hole, dnsmasq, Windows DNS) or `/etc/resolver/lewbox.internal` on macOS, and trust the CA (`lewbox ca export`, then `SSL_CERT_FILE` or `NODE_EXTRA_CA_CERTS`). Nothing depends on a third-party service, and it works fully offline.
+- **Why HTTPS even on a LAN:** the E2B SDK always uses `https://api.<domain>` and `https://<port>-<id>.<domain>` for a custom domain (checked in `e2b/connection_config.py`). Its `E2B_API_URL` and `E2B_SANDBOX_URL` overrides are marked deprecated, so Lewbox doesn't rely on them, though the proxy also accepts the SDK's `E2b-Sandbox-Id` and `E2b-Sandbox-Port` headers.
 - **Clusters behind NAT:** the link means the dashboard never needs to reach them, but customers do. Ingress nodes need a port forward, or later a tunnel.
 
 ## Phases
@@ -107,8 +110,8 @@ Customers never call the dashboard for sandboxes. **Each cluster has its own dom
 | 03 | [dashboard](phases/03-dashboard.md) | The dashboard from `main` (accounts, workspaces, plans, keys, portal, console), the link, cluster tokens, the single-node install, `--dashboard-only`, `--new-cluster`, `lewbox connect` | 02 | draft |
 | 04 | [clusters](phases/04-clusters.md) | Many nodes, placement, the edge proxy, DNS and TLS, drain and remove; joining with `--cluster`, or `--controller-url` for headless clusters | 03 | draft |
 | 05 | [firecracker](phases/05-firecracker.md) | Firecracker runtime with jailer, cgroups and networking, pinned and verified | 04 | draft |
-| 06 | [snapshots](phases/06-snapshots.md) | Pause and resume on any node with the same ID, chunked snapshots in the bucket | 05 | draft |
-| 07 | [backups-and-recovery](phases/07-backups-and-recovery.md) | Auto-backups, crash recovery with fencing, controller backup | 06 | draft |
+| 06 | [snapshots](phases/06-snapshots.md) | Background disk sync every minute, pause and resume on any node with the same ID, the tiered store (cache, peer copies, optional bucket) | 05 | draft |
+| 07 | [backups-and-recovery](phases/07-backups-and-recovery.md) | Crash recovery from the latest sync with fencing, backups and rollback, controller backup | 06 | draft |
 | 08 | [usage-and-limits](phases/08-usage-and-limits.md) | Per-second usage, E2B-style limits, allowances | 07 | draft |
 | 09 | [release](phases/09-release.md) | The end goal on fresh machines, `lewbox update`, import from a `main` instance, docs, 1.0 | 08 | draft |
 
@@ -136,7 +139,7 @@ Customers never call the dashboard for sandboxes. **Each cluster has its own dom
 ## What it answers and what it can't
 
 - **It answers:** running E2B-SDK sandboxes on your own servers, from one machine to many clusters; surviving a node crash with backups; managing it all from one dashboard that can live elsewhere.
-- **It can't:** keep a sandbox's running processes after a crash (backups are disk-only); keep a cluster working if its controller's machine dies before phase 07's controller backup is restored (no high availability, Decision 5); reach a cluster's sandboxes without public ingress to that cluster.
+- **It can't:** keep a sandbox's running processes after a crash (recovery is from the latest disk sync, about a minute old); keep a cluster working if its controller's machine dies before phase 07's controller backup is restored (no high availability, Decision 5); reach a cluster's sandboxes without public ingress to that cluster.
 
 ## Decisions that span every phase
 
@@ -156,9 +159,12 @@ Customers never call the dashboard for sandboxes. **Each cluster has its own dom
 | **12** | **Flag names** | **`--runtime`** means Docker or Firecracker (`docker`, `firecracker` or `auto`). The cluster with no dashboard is **`--headless`**. Mode flags: `--headless`, `--dashboard-only`, `--new-cluster`, `--cluster`; with none of them, a single node (your call, 2026-12-13) |
 | **13** | **No flags and no terminal** | **Install a single node.** It's the smallest setup, and it's what "no cluster passed" means. With a terminal and no flags, the form asks first (your call, 2026-12-13) |
 | 14 | Can a headless cluster grow without a dashboard? | Yes: `--headless --controller-url=… --cluster-token=…` joins it directly, with a token from `lewbox cluster token create` on the controller (phase 04). A dashboard is the same join, relayed |
-| **15** | **Names when no domain is set** | **`sslip.io`-style names over plain HTTP** (`api.<ip with dashes>.sslip.io`), with a console prompt to set a domain for HTTPS. Requiring a domain up front makes the first install heavier. A domain set with `--domain` or in the console replaces them |
+| **15** | **Names and certificates when no domain is set** | **`<cluster>.lewbox.internal`, answered by the nodes' own DNS, with a certificate from the cluster's own CA.** Works offline and on closed networks with no third party. (Replaces the earlier `sslip.io` idea: the SDK needs HTTPS for a custom domain, and `sslip.io` is a third party.) A public `--domain` with a DNS profile uses ACME instead |
 | 16 | How requests are spread across nodes | DNS round robin over healthy ingress nodes with a 60 s TTL. An external load balancer is supported, not required |
 | **17** | **Call the orchestrator the dashboard?** | **Yes,** everywhere on this branch: the role, the flags (`--dashboard-only`, `--dashboard-url`), the docs and the code. `main` keeps "orchestrator", and porting its code in phase 03 renames it (your call, 2026-12-13) |
+| 18 | Built-in DNS: standard library or `miekg/dns`? | **Standard library.** It answers only A, AAAA and SOA for its own zone (about 200 lines), so a dependency isn't worth it |
+| **19** | **Where snapshots live** | **Tiered: each node's cache, R copies on other nodes (default 2), and an optional bucket** (phase 06). Resume at LAN speed, no hard dependency on S3, and nodes with little disk still work |
+| **20** | **Background sync** | **Every minute, one job per sandbox, disk only,** using reflink copies on XFS or btrfs so the sandbox isn't paused or slowed; memory only on pause (phase 06, your call, 2026-12-13) |
 
 ## End state
 

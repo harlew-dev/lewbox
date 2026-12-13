@@ -17,7 +17,7 @@ One machine is a toy for a resold service. This is the step from "a server" to "
 2. Nodes report capacity (CPU, memory, disk, runtimes, labels) every 5 s.
 3. **Placement:** matching runtime, then labels, then the least loaded node that fits, with resources reserved in the same transaction as the decision.
 4. **Edge proxy** on every node, serving the [endpoints](../README.md#endpoints): `api.<cluster domain>` is forwarded to the controller, and `<port>-<sandbox id>.<cluster domain>` (ports and the agent's `envd` traffic) to the node that owns the sandbox, from a sandbox-to-node map the controller pushes.
-5. **DNS and TLS:** with a DNS profile (Cloudflare, as on `main`), the controller keeps `<domain>` and `*.<domain>` records pointed at the ingress nodes, and gets a wildcard certificate through ACME DNS-01.
+5. **DNS and TLS:** every node answers DNS for the cluster's zone (`<cluster>.lewbox.internal` by default), pointing at healthy ingress nodes, and serves the cluster CA's wildcard certificate. With a public domain and a DNS profile (Cloudflare, as on `main`), the controller instead keeps `<domain>` and `*.<domain>` records in public DNS and gets a certificate through ACME DNS-01.
 6. **Drain:** no new placements on the node. Its running sandboxes are listed, and the operator kills them or waits (moving them needs phase 06).
 7. **Remove:** a drained node leaves the cluster, and its certificate is revoked.
 8. The console shows each node's health, capacity and sandboxes, as `main`'s Servers pages do.
@@ -85,7 +85,7 @@ None given.
 | --- | --- | --- |
 | 1 | Heartbeat interval and when a node counts as unreachable | Every 5 s; unreachable after 60 s (the same window phase 07's crash recovery uses) |
 | 2 | Is every node an ingress? | Yes by default; a node label `ingress=false` takes it out of DNS |
-| 3 | Without a DNS profile | `sslip.io`-style names over plain HTTP (README Decision 15) and a console prompt; with a domain but no DNS profile, the operator manages the records and a certificate is required |
+| 3 | Without a DNS profile | The built-in DNS and cluster CA (README Decision 15). With a public domain but no DNS profile, the operator manages the records and supplies a certificate |
 
 ## Not included
 
@@ -103,6 +103,7 @@ The phase is done when all of these pass:
 - [ ] `https://api.<domain>` answers through every node, including nodes that aren't the controller.
 - [ ] Stop the controller: running sandboxes stay reachable through every node, and creates fail with a clear error until it's back.
 - [ ] Stop an ingress node: it's out of DNS within 60 s, and SDK calls keep working.
+- [ ] On a network with no internet access, a three-node cluster with no domain serves the SDK on another machine after one conditional-forward line and trusting the cluster CA.
 - [ ] Draining a node stops new placements on it; removing it takes it out of DNS and revokes its certificate.
 - [ ] Partition a node for 90 s and bring it back: its sandboxes are fenced, and none runs twice.
 - [ ] The console shows every node's health, capacity and sandboxes.

@@ -42,19 +42,19 @@ with Sandbox() as sandbox:
  ┌──────┴──────── cluster (a region) ───────────┐
  │ controller ◀── node ── node ── node           │ ◀── E2B SDK
  │                Docker or Firecracker sandboxes │
- └──────────────── bucket: snapshots, backups ───┘
+ └──────── snapshots: node caches, peer copies, optional bucket ┘
 ```
 
 - **Dashboard:** accounts, workspaces, plans, keys and every cluster in one place, with its web console and management API. Never in the path of sandbox traffic.
 - **Controller:** one per cluster. Serves the E2B API, places sandboxes and keeps the cluster running when the dashboard is unreachable.
-- **Node:** every server. Runs sandboxes and snapshots them to the cluster's bucket.
+- **Node:** every server. Runs sandboxes, syncs their disks in the background, and keeps copies of other nodes' snapshots.
 
 ## What you get
 
 - **The E2B SDKs,** unchanged.
 - **Docker or Firecracker** on each server.
 - **Pause and resume on any server,** with the same sandbox ID.
-- **Optional backups:** a crashed server's sandboxes come back elsewhere.
+- **Crash recovery:** a crashed server's sandboxes come back elsewhere from a sync about a minute old, plus optional backups to roll back to.
 - **Per-second usage** and E2B-style limits per plan.
 - **Ports over HTTPS** on your own domain.
 - **One dashboard** for one server or many clusters.
@@ -63,4 +63,6 @@ with Sandbox() as sandbox:
 
 - Linux (Ubuntu 24.04 or 26.04, or Debian 13), amd64 or arm64.
 - Docker, or `/dev/kvm` for Firecracker. The installer sets up whichever fits.
-- An S3-compatible bucket for snapshots across servers and for backups (optional on a single server).
+- The data directory on XFS or btrfs (for background sync); `--data-device` can format a spare disk.
+- Optional: an S3-compatible bucket (S3, R2, MinIO) for an off-site copy. Without one, snapshots are copied between the cluster's own servers.
+- No domain needed: without one, the cluster uses `<name>.lewbox.internal` with its own DNS and certificate authority, offline included.
