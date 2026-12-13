@@ -16,8 +16,8 @@ One machine is a toy for a resold service. This is the step from "a server" to "
 1. Later machines joining a cluster become nodes, with `--cluster` through a dashboard, or for a `--headless` cluster, `--headless --controller-url=… --cluster-token=…` with a token from `lewbox cluster token create` on the controller. Nodes dial the controller over mutual TLS with a certificate issued at enrollment.
 2. Nodes report capacity (CPU, memory, disk, runtimes, labels) every 5 s.
 3. **Placement:** matching runtime, then labels, then the least loaded node that fits, with resources reserved in the same transaction as the decision.
-4. **Edge proxy** on every node, serving the [endpoints](../README.md#endpoints): `api.<cluster domain>` is forwarded to the controller, and `<port>-<sandbox id>.<cluster domain>` (ports and the agent's `envd` traffic) to the node that owns the sandbox, from a sandbox-to-node map the controller pushes.
-5. **DNS and TLS:** every node answers DNS for the cluster's zone (`<cluster>.lewbox.internal` by default), pointing at healthy ingress nodes, and serves the cluster CA's wildcard certificate. With a public domain and a DNS profile (Cloudflare, Route 53, DigitalOcean or Hetzner, README Decision 21), the controller instead keeps `<domain>` and `*.<domain>` records in public DNS and gets a certificate through ACME DNS-01.
+4. **Edge proxy** on every node, serving the [endpoints](../README.md#endpoints): `api.<cluster>.<API base domain>` is forwarded to the controller, and `<port>-<sandbox id>.<cluster>.<sandbox base domain>` (ports and the agent's `envd` traffic) to the node that owns the sandbox, from a sandbox-to-node map the controller pushes. Port settings travel with the map, so every node enforces them.
+5. **DNS and TLS:** every node answers DNS for the cluster's zones (`<cluster>.lewbox.internal` by default for both), pointing at healthy ingress nodes, and serves the cluster CA's certificates. With public base domains and DNS profiles (Cloudflare, Route 53, DigitalOcean or Hetzner, README Decision 21), the controller instead keeps `api.<cluster>.<API base>` and `*.<cluster>.<sandbox base>` in public DNS, each through its own domain's profile, and gets certificates through ACME: HTTP-01 or DNS-01 for the API name, DNS-01 for the sandbox wildcard. The API returns the cluster's sandbox domain as `sandbox_domain`.
 6. **Drain:** no new placements on the node. Its running sandboxes are listed, and the operator kills them or waits (moving them needs phase 06).
 7. **Remove:** a drained node leaves the cluster, and its certificate is revoked.
 8. The console shows each node's health, capacity and sandboxes, as `main`'s Servers pages do.
@@ -49,7 +49,7 @@ None.
 - Controller tables: `nodes` (id, name, address, cert serial, runtimes, labels, capacity, last_seen, state), `reservations`. `sandboxes` gains node and generation.
 - Dashboard: node list, drain and remove actions, sent down the link.
 - CLI: `lewbox node list|drain|remove`.
-- Config: the cluster's domain and DNS profile, set in the console.
+- Config: the instance's API and sandbox base domains (README Decision 23), each with its DNS profile, and per-cluster overrides, set in the console.
 - DNS profiles: a `dns.Provider` interface (list, upsert and delete records; the DNS-01 TXT challenge), with Cloudflare, Route 53, DigitalOcean and Hetzner implementations and a fake for tests. Each profile is tested on save, as on `main` (write and delete a TXT record).
 
 ## Security
@@ -101,6 +101,8 @@ The phase is done when all of these pass:
 - [ ] A `--headless` cluster grows to two nodes with `--controller-url` and a token from `lewbox cluster token create`, with no dashboard anywhere.
 - [ ] 30 sandboxes created through the SDK spread across all three nodes, and none is over-reserved.
 - [ ] With a DNS profile for each of the four providers, records follow joins and removals, and `https://<port>-<id>.<domain>` reaches a web server inside a sandbox with a valid certificate, through any node.
+- [ ] With the API base domain and the sandbox base domain on different domains (and different DNS providers), the E2B SDK with only `E2B_DOMAIN=<cluster>.<API base>` reaches `api.` there and its sandbox ports under `<cluster>.<sandbox base>`.
+- [ ] A port's visibility set through one node is enforced by every node, and still holds after the sandbox is paused and resumed on another node.
 - [ ] `https://api.<domain>` answers through every node, including nodes that aren't the controller.
 - [ ] Stop the controller: running sandboxes stay reachable through every node, and creates fail with a clear error until it's back.
 - [ ] Stop an ingress node: it's out of DNS within 60 s, and SDK calls keep working.

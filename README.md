@@ -56,7 +56,7 @@ with Sandbox() as sandbox:
 - **Pause and resume on any server,** with the same sandbox ID.
 - **Crash recovery:** a crashed server's sandboxes come back elsewhere from a sync about a minute old, plus optional backups to roll back to.
 - **Per-second usage** and E2B-style limits per plan.
-- **Ports over HTTPS** on your own domain.
+- **Ports over HTTPS** on your own domain: public, private, or opened with an expiring share link.
 - **One dashboard** for one server or many clusters.
 
 ## Requirements
@@ -66,12 +66,12 @@ with Sandbox() as sandbox:
 - The data directory on XFS or btrfs (for background sync); `--data-device` can format a spare disk.
 - Optional: an S3-compatible bucket (S3, R2, MinIO) for an off-site copy. Without one, snapshots are copied between the cluster's own servers.
 
-**Domains and certificates** depend on where it runs:
+**Domains:** a cluster has an API domain and a sandbox domain, for example `api.cluster-1.lewbox.com` for the API and `8080-<id>.cluster-1.on-compute.run` for sandbox ports. They can be the same; a separate sandbox domain keeps untrusted sandbox pages away from your main domain. Customers set only `E2B_DOMAIN=cluster-1.lewbox.com`.
 
-| Setup | Cluster domain | DNS | Certificate | For |
-| --- | --- | --- | --- | --- |
-| **Public, automatic** (recommended) | Your domain, e.g. `eu-west.example.com` | A DNS profile (provider API): Lewbox keeps `api.` and `*.` pointed at healthy nodes | Let's Encrypt wildcard, issued and renewed automatically | Online production |
-| **Public, managed by you** | Your domain | You create the `api.` and `*.` records, pointing at the ingress nodes or a load balancer | You supply one, or run your own ACME client | A DNS host Lewbox has no API for, or DNS managed centrally |
-| **Internal** | `<name>.lewbox.internal`, or your own internal domain | The nodes answer DNS themselves; your network forwards the zone to them | The cluster's own certificate authority, which clients trust | Local development, homelabs, closed or air-gapped networks, internal production |
+| Setup | DNS | Certificates | For |
+| --- | --- | --- | --- |
+| **Public, automatic** (recommended) | A DNS profile (Cloudflare, Route 53, DigitalOcean or Hetzner) for each domain | Let's Encrypt, automatic | Online production |
+| **Public, managed by you** | You create the `api.<cluster>` and `*.<cluster>` records | You supply them | DNS Lewbox has no API for |
+| **Internal** (`<cluster>.lewbox.internal`) | The servers answer DNS themselves | The cluster's own certificate authority | Local development, closed or offline networks |
 
-Online production needs a domain whose DNS Lewbox can manage through an API (Cloudflare, Route 53, DigitalOcean or Hetzner), because the SDK needs a wildcard certificate and Let's Encrypt only issues those through DNS. The dashboard's own hostname needs only an ordinary A record.
+Online production needs DNS API access because sandbox ports need a wildcard certificate, which Let's Encrypt only issues through DNS. The dashboard's own hostname needs only an ordinary A record.

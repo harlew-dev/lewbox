@@ -26,6 +26,8 @@ Then: "we shouldn't be dependant on sslip.io, for local development or closed-ne
 
 Then: "for production/online servers, the requirements are domain with DNS via API support, and for local development (offline/internal networks) we can use the offline mode": the [Requirements by setup](#requirements-by-setup) section.
 
+Then: separate domains for the API and sandboxes ("cluster-1.api.{domain} and the sandboxes use a seperate domain if available [...] e.g. api domain: lewbox.com, sandbox domain: on-compute.run"), and "similar to aerolvm we should have public/private port forwards": the [Endpoints](#endpoints) and [Ports](#ports-public-private-and-token-links) sections.
+
 > "the end goal of the application is: 1 line install: {url}/install.sh (with optional auto-join a cluster or orchestrator) --orchestrator-url={x} --cluster={name} --cluster-token={token} so you run it, joins cluster, and its online. [...] easier to install. kept simple and minimalistic."
 
 Restated: one Go binary, `lewbox`, plays three roles. A machine can run any of them, or all three.
@@ -84,34 +86,56 @@ curl -fsSL {url}/install.sh | sh -s -- \
 
 ## Endpoints
 
-Customers never call the dashboard for sandboxes. **Each cluster has its own domain, and any node in the cluster answers for it.** This is the layout the E2B SDKs expect: a customer sets `E2B_DOMAIN=eu-west.example.com` and the SDK builds the rest.
+Customers never call the dashboard for sandboxes. **Each cluster has an API domain and a sandbox domain, and any node in the cluster answers for both.** They can be the same domain, but a separate one for sandboxes is recommended (Decision 24).
 
-| URL | What it is | Served by |
-| --- | --- | --- |
-| `https://lewbox.example.com` | Portal, console, management API (`/v0`), `/install.sh`, the link | The dashboard |
-| `https://api.<cluster domain>` | The E2B REST API: create, list, kill, pause, resume | Any node, which forwards it to the controller |
-| `https://<port>-<sandbox id>.<cluster domain>` | Sandbox ports and the in-sandbox agent (commands, files) | Any node, which forwards it to the node running that sandbox |
+| URL | Example | What it is | Served by |
+| --- | --- | --- | --- |
+| Dashboard | `https://lewbox.com` | Portal, console, management API (`/v0`), `/install.sh`, the link | The dashboard |
+| `https://api.<cluster>.<API base domain>` | `https://api.cluster-1.lewbox.com` | The E2B REST API: create, list, kill, pause, resume | Any node, which forwards it to the controller |
+| `https://<port>-<sandbox id>.<cluster>.<sandbox base domain>` | `https://8080-<id>.cluster-1.on-compute.run` | Sandbox ports and the in-sandbox agent (commands, files) | Any node, which forwards it to the node running that sandbox |
 
-- **Spreading requests: DNS round robin.** The controller keeps `api.<domain>` and `*.<domain>` pointed at every healthy ingress node through the cluster's DNS profile, with a 60 s TTL, and removes a node within a minute of it going unhealthy. HTTP clients try the next address when one doesn't answer. A load balancer or Cloudflare's proxy can sit in front instead; nodes don't care which.
-- **Every node runs the edge proxy.** It terminates TLS with the cluster's wildcard certificate (ACME DNS-01 through the DNS profile) and forwards over the cluster network: `api.` to the controller, `<port>-<id>.` to the owning node, or locally when that's itself.
+- **How the SDK finds them:** a customer sets `E2B_DOMAIN=cluster-1.lewbox.com`, and the SDK calls `https://api.cluster-1.lewbox.com`. Create and connect responses return `sandbox_domain: "cluster-1.on-compute.run"`, and the SDK builds sandbox URLs from that (checked in the SDK's `sandbox_sync/main.py`). So the API hostname is always `api.<cluster>.<base>`; a form like `cluster-1.api.lewbox.com` would need the deprecated `E2B_API_URL`.
+- **Settings:** an **API base domain** and a **sandbox base domain**, set once per instance. Each cluster gets `<cluster>.<base>` on both, and either can be overridden per cluster. Each base domain has its own DNS profile, so they can be on different DNS providers. Set both to the same domain if you only have one.
+- **Why a separate sandbox domain:** sandbox pages are customer-controlled and untrusted. On another registrable domain they can't read or set the dashboard's cookies, and phishing reports or blocklists against them don't hit your brand domain (the reason GitHub serves user content from `githubusercontent.com`). The docs also recommend adding the sandbox base domain to the **Public Suffix List** (`*.on-compute.run`), so each sandbox hostname counts as its own site and one sandbox can't set cookies for its neighbours.
+
+- **Spreading requests: DNS round robin.** The controller keeps `api.<cluster>.<API base domain>` and `*.<cluster>.<sandbox base domain>` pointed at every healthy ingress node through the DNS profiles, with a 60 s TTL, and removes a node within a minute of it going unhealthy. HTTP clients try the next address when one doesn't answer. A load balancer or Cloudflare's proxy can sit in front instead; nodes don't care which.
+- **Every node runs the edge proxy.** It terminates TLS with two certificates: one for the API hostname (a single name, so ordinary HTTP-01 ACME works) and a wildcard for the sandbox domain (ACME DNS-01 through its DNS profile). It forwards over the cluster network: `api.` to the controller, `<port>-<id>.` to the owning node, or locally when that's itself.
 - **Sandboxes aren't balanced per request.** A sandbox lives on one node, so its traffic always ends there. Balancing happens at placement, when the controller picks the least loaded node.
 - **When something is down:**
   - controller down: create, list and pause fail, but traffic to running sandboxes keeps flowing, because every node holds the sandbox-to-node map;
   - dashboard down: customers notice nothing;
   - a node down: DNS drops it, the rest keep serving, and its sandboxes come back from backups (phase 07).
-- **No domain set** (local development, closed networks): the cluster's domain is `<cluster>.lewbox.internal` (`.internal` is reserved for private networks). Every node answers DNS for that zone, and the cluster's **own certificate authority** issues its wildcard certificate (Decisions 15 and 18). On the machine itself, the installer adds a systemd-resolved drop-in that sends `~lewbox.internal` to Lewbox, so the SDK works there with no setup. Other machines add one conditional-forward line to their LAN DNS (router, Pi-hole, dnsmasq, Windows DNS) or `/etc/resolver/lewbox.internal` on macOS, and trust the CA (`lewbox ca export`, then `SSL_CERT_FILE` or `NODE_EXTRA_CA_CERTS`). Nothing depends on a third-party service, and it works fully offline.
+- **No domain set** (local development, closed networks): both domains are `<cluster>.lewbox.internal` (`.internal` is reserved for private networks). Every node answers DNS for that zone, and the cluster's **own certificate authority** issues its wildcard certificate (Decisions 15 and 18). On the machine itself, the installer adds a systemd-resolved drop-in that sends `~lewbox.internal` to Lewbox, so the SDK works there with no setup. Other machines add one conditional-forward line to their LAN DNS (router, Pi-hole, dnsmasq, Windows DNS) or `/etc/resolver/lewbox.internal` on macOS, and trust the CA (`lewbox ca export`, then `SSL_CERT_FILE` or `NODE_EXTRA_CA_CERTS`). Nothing depends on a third-party service, and it works fully offline.
 - **Why HTTPS even on a LAN:** the E2B SDK always uses `https://api.<domain>` and `https://<port>-<id>.<domain>` for a custom domain (checked in `e2b/connection_config.py`). Its `E2B_API_URL` and `E2B_SANDBOX_URL` overrides are marked deprecated, so Lewbox doesn't rely on them, though the proxy also accepts the SDK's `E2b-Sandbox-Id` and `E2b-Sandbox-Port` headers.
 - **Clusters behind NAT:** the link means the dashboard never needs to reach them, but customers do. Ingress nodes need a port forward, or later a tunnel.
 
+### Ports: public, private and token links
+
+Learned from AerolVM's public URLs (its `public-urls` docs), and kept compatible with the E2B SDK:
+
+| Setting | Who can open `<port>-<id>.<sandbox domain>` | How it's set |
+| --- | --- | --- |
+| **public** | Anyone with the URL | The default, as on E2B |
+| **private** | Only requests carrying the sandbox's traffic token (the `E2b-Traffic-Access-Token` header the E2B SDK sends) | E2B's `allowPublicTraffic: false` on create makes every port private |
+| **token** | Anyone with a **share link**: a token for that one port, with an expiry, as on AerolVM | Lewbox's port API, CLI or portal |
+| **closed** | Nobody: the proxy refuses it | Lewbox's port API; a sandbox can start with every port closed until opened (`ports.default: "closed"`) |
+
+- **Per port, per sandbox.** The setting lives in the controller's sandbox record, so every node's proxy enforces it, and it survives pause, resume and moving nodes. (AerolVM keeps it per node, so an older node can forget it and reopen the port.)
+- **Share links:** `https://<port>-<id>.<domain>/?token=…` On the first visit the proxy checks the token (sandbox, port, expiry, not revoked), sets a cookie on that exact hostname (`__Host-` prefix, `HttpOnly`, `Secure`, `SameSite=Lax`) and redirects to the same URL without the token, so it leaves the address bar and history. The proxy strips the cookie and token before the request reaches the app. **Revoke** ends every token and cookie for a sandbox at once.
+- **The in-sandbox agent's port** always needs the sandbox's agent token, whatever the setting.
+- **Host header:** `maskRequestHost` (per sandbox) rewrites `Host` to a value like `localhost` for dev servers that reject unknown names (Vite, Django's `ALLOWED_HOSTS`).
+- **Plans and operators** can set the default (for example, every port private on a cluster for internal tools) and forbid `public`.
+- **Later:** TLS ports through SNI on 443, plain TCP ports, and custom domains per sandbox (as AerolVM has).
+
 ## Requirements by setup
 
-| Setup | Cluster domain | DNS | Certificate | For |
+| Setup | Domains | DNS | Certificates | For |
 | --- | --- | --- | --- | --- |
-| **Public, automatic** (recommended) | Your domain, e.g. `eu-west.example.com` | A DNS profile (provider API): Lewbox keeps `api.` and `*.` pointed at healthy nodes | Let's Encrypt wildcard, issued and renewed automatically | Online production |
-| **Public, managed by you** | Your domain | You create the `api.` and `*.` records, pointing at the ingress nodes or a load balancer | You supply one, or run your own ACME client | A DNS host Lewbox has no API for, or DNS managed centrally |
-| **Internal** | `<name>.lewbox.internal`, or your own internal domain | The nodes answer DNS themselves; your network forwards the zone to them | The cluster's own certificate authority, which clients trust | Local development, homelabs, closed or air-gapped networks, internal production |
+| **Public, automatic** (recommended) | An API base domain and a sandbox base domain (can be the same), e.g. `lewbox.com` and `on-compute.run` | A DNS profile (provider API) for each: Lewbox keeps `api.<cluster>` and `*.<cluster>` pointed at healthy nodes | Let's Encrypt, issued and renewed automatically (a wildcard for the sandbox domain) | Online production |
+| **Public, managed by you** | Your domains | You create the `api.<cluster>` and `*.<cluster>` records, pointing at the ingress nodes or a load balancer | You supply them, or run your own ACME client | A DNS host Lewbox has no API for, or DNS managed centrally |
+| **Internal** | `<cluster>.lewbox.internal` for both, or your own internal domains | The nodes answer DNS themselves; your network forwards the zone to them | The cluster's own certificate authority, which clients trust | Local development, homelabs, closed or air-gapped networks, internal production |
 
-- **Why online production needs DNS API access:** the SDK needs a wildcard certificate for `*.<domain>`, which Let's Encrypt only issues through DNS-01 challenges, and those write DNS records. The same access lets the controller drop a dead node from DNS within a minute. Without it, both are manual.
+- **Why online production needs DNS API access:** the SDK needs a wildcard certificate for `*.<cluster>.<sandbox base domain>`, which Let's Encrypt only issues through DNS-01 challenges, and those write DNS records. The same access lets the controller drop a dead node from DNS within a minute. Without it, both are manual.
 - **The dashboard is separate:** one hostname (`lewbox.example.com`) with a plain A record and no wildcard. It gets its certificate through ordinary HTTP-01 ACME, or sits behind an existing reverse proxy, so it never needs a DNS API. An internal dashboard can use the internal CA.
 - **Ingress nodes** need public IPs on port 443, or a port forward. Behind NAT, management still works through the link, but customers can't reach sandboxes.
 - **DNS providers for 1.0:** Cloudflare, Route 53, DigitalOcean and Hetzner (Decision 21), behind one interface so more can be added.
@@ -182,6 +206,10 @@ Customers never call the dashboard for sandboxes. **Each cluster has its own dom
 | **20** | **Background sync** | **Every minute, one job per sandbox, disk only,** using reflink copies on XFS or btrfs so the sandbox isn't paused or slowed; memory only on pause (phase 06, your call, 2026-12-13) |
 | **21** | **DNS providers for 1.0** | **Cloudflare, Route 53, DigitalOcean and Hetzner,** behind one `dns.Provider` interface (records plus the DNS-01 TXT challenge) with a fake for tests, so "DNS via API" isn't "Cloudflare only". More are added on request |
 | 22 | Dashboard certificate | HTTP-01 ACME on its own hostname by default, or `--no-tls` behind an existing reverse proxy; no DNS API needed |
+| **23** | **API and sandbox domains** | **Two instance settings, an API base domain and a sandbox base domain,** giving `api.<cluster>.<API base>` and `<port>-<id>.<cluster>.<sandbox base>`, each with its own DNS profile and either overridable per cluster. The SDK takes the sandbox domain from `sandbox_domain` in API responses (your call, 2026-12-13) |
+| **24** | **A separate sandbox domain: required or recommended?** | **Recommended, not required.** The docs explain the cookie and reputation reasons and the Public Suffix List entry; one domain for both still works |
+| **25** | **Ports: which default?** | **Public, as on E2B,** so the E2B SDK's previews work unchanged. `allowPublicTraffic: false` makes every port private. Per-port `token` share links and `closed`, from AerolVM, come through Lewbox's port API. Plans and clusters can change the default and forbid `public` |
+| 26 | Where the port settings live | In the controller's sandbox record, enforced by every node's proxy, kept across pause, resume and moves |
 
 ## End state
 

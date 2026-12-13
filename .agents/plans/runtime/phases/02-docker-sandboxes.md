@@ -22,14 +22,15 @@ This is the core of the product: a sandbox the E2B SDK can create, run commands 
 7. `lewbox install --headless` checks for Docker and offers to install the distribution's Docker package (`--yes` to accept without asking). `--runtime=docker` is the only runtime until phase 05.
 8. Endpoints on one machine, as in the [README](../README.md#endpoints): `api.<domain>` and `<port>-<sandbox id>.<domain>` through the node's proxy, over HTTPS. With no domain set, the domain is `<cluster>.lewbox.internal`, answered by the node's built-in DNS, with a certificate from the cluster's own CA. The installer points this machine's systemd-resolved at it, so the SDK works here with no setup.
 9. `lewbox ca export` prints the cluster CA, for other machines to trust.
+10. **Port settings** (the [Ports](../README.md#ports-public-private-and-token-links) section): `public`, `private`, `token` and `closed` per port, with E2B's `allowPublicTraffic` and traffic token, share links exchanged for a `__Host-` cookie, revoking every token at once, and `maskRequestHost`.
 
 ## MVP
 
-Features 1–9. Done when the E2B SDK suite passes against a one-line install.
+Features 1–10. Done when the E2B SDK suite passes against a one-line install.
 
 ## Optional
 
-1. **Private ports** that need the sandbox's access token at the proxy. Recommended (Decision 4): the E2B SDKs expect them.
+None; private ports were optional and are now Feature 10.
 
 ## Future features
 
@@ -53,8 +54,9 @@ Features 1–9. Done when the E2B SDK suite passes against a one-line install.
 
 - The E2B REST surface (`POST /sandboxes`, `GET /sandboxes`, `GET /sandboxes/{id}`, `DELETE /sandboxes/{id}`, `POST /sandboxes/{id}/timeout`), at the versions the current SDKs use. Exact routes come from the SDKs' OpenAPI spec.
 - `envd` endpoints on the agent, reached through the node proxy.
-- Tables: `sandboxes` (id, template, cpu, memory_mib, disk_mib, env (sealed), metadata, timeout_at, state, created_at), `keys` (id, name, hash, created_at, revoked_at).
-- CLI: `lewbox key create|list|revoke`, `lewbox sandbox list|kill`.
+- Tables: `sandboxes` (id, template, cpu, memory_mib, disk_mib, env (sealed), metadata, timeout_at, state, allow_public_traffic, mask_request_host, created_at), `sandbox_ports` (sandbox, port, visibility), `port_tokens` (id, sandbox, port, hash, expires_at, revoked_at), `keys` (id, name, hash, created_at, revoked_at).
+- Lewbox port API, beside the E2B surface: `GET` and `PUT /sandboxes/{id}/ports/{port}` (visibility), `POST /sandboxes/{id}/ports/{port}/links` (a share link with an expiry), `POST /sandboxes/{id}/ports/revoke`.
+- CLI: `lewbox key create|list|revoke`, `lewbox sandbox list|kill`, `lewbox port set <sandbox> <port> public|private|token|closed`, `lewbox port link <sandbox> <port> --expires 1h`, `lewbox port revoke <sandbox>`.
 
 ## Security
 
@@ -78,6 +80,7 @@ None given.
 - Runtime conformance suite (fake and Docker): create, exec with exit codes and separate stdout and stderr, PTY, file round trip with checksum, ownership and mode, kill, timeout.
 - E2B SDK compatibility: the official Python and TypeScript SDKs' core tests, in CI against a one-machine install.
 - Isolation: from inside a sandbox, the host, metadata IP, private ranges and another sandbox are unreachable; writing past the disk size fails with ENOSPC.
+- Ports: each visibility answers as the table says (public 200; private 401 without the traffic token; token 401 without a link, 403 for another port's or sandbox's link, 401 `expired` and 401 `revoked`; closed 403). A share link sets a `__Host-` cookie and redirects without the token, and the app never sees the token or the cookie.
 - Agent memory budget measured in the conformance run.
 
 ## Docs
@@ -93,7 +96,7 @@ None given.
 | **1** | **Docker Engine API, or containerd and runc directly?** | **Docker Engine.** It's what you asked for and what most hosts have. (runc with an ext4 rootfs would share Firecracker's disk format but is more to build) |
 | **2** | **In-sandbox agent language** | **Go first**, with a 15 MB idle budget measured in CI. Rewrite in Rust only if it misses the budget; its protocol is its only interface |
 | 3 | Which E2B SDK versions to support | The current major versions of the Python and TypeScript SDKs, pinned in CI and moved forward deliberately |
-| 4 | Build Optional 1 (private ports)? | Yes, the SDKs expect them |
+| 4 | Port default | Public, as on E2B (README Decision 25); `token` and `closed` through Lewbox's port API |
 | 5 | Names before phase 04 | `<cluster>.lewbox.internal` with the built-in DNS and the cluster CA (README Decision 15), or `--domain` with your own wildcard record and certificate |
 
 ## Not included
@@ -112,5 +115,6 @@ The phase is done when all of these pass:
 - [ ] The isolation tests pass: no route to the host, the metadata IP, private ranges or other sandboxes; ENOSPC past the disk size; the memory limit holds.
 - [ ] A sandbox past its timeout is gone within 5 s of it.
 - [ ] With no domain set, the SDK on the same machine works over HTTPS with no setup, and on a second machine after one resolver line and trusting `lewbox ca export`, with no internet access.
+- [ ] A port set to `token` opens only through a share link, the link leaves the address bar after the first visit, and revoking ends every link and cookie at once. `allowPublicTraffic: false` from the E2B SDK makes every port need the traffic token.
 - [ ] The in-sandbox agent uses under 15 MB resident when idle.
 - [ ] Sandbox create time is recorded and compared with AerolVM's (README Decision 9).
