@@ -4,9 +4,9 @@ Context for coding agents working on the `runtime` branch. Read it before changi
 
 ## What this branch is
 
-A fresh start, with no history shared with `main`, for Lewbox's own sandbox runtime: the plan that replaces AerolVM. **The spec is [`.agents/plans/future/own-runtime.md`](.agents/plans/future/own-runtime.md)**, still a draft with decisions to confirm. Write no code before they are confirmed (the `delivery` skill). Unlike on `main`, `.agents/plans/` is tracked here.
+A fresh start, with no history shared with `main`, for Lewbox's own sandbox runtime: the plan that replaces AerolVM. **The spec is [`.agents/plans/runtime/README.md`](.agents/plans/runtime/README.md)**: the end goal, the rules every phase keeps, and the phased plans in `.agents/plans/runtime/phases/`, each ending with Goals to test against. Still a draft with decisions to confirm. Write no code before they are confirmed (the `delivery` skill). Unlike on `main`, `.agents/plans/` is tracked here.
 
-The current product (orchestrator, portal, console, CLI, AerolVM integration) lives on `main`, along with its full `AGENTS.md`, `RELEASING.md`, docs and recorded decisions (`.agents/plans/DECISIONS.md`, kept locally). The plan links to some of those local files, and those links only work in a checkout that has them.
+The current product (the orchestrator, which this branch calls the dashboard, with its portal, console, CLI and AerolVM integration) lives on `main`, along with its full `AGENTS.md`, `RELEASING.md`, docs and recorded decisions (`.agents/plans/DECISIONS.md`, kept locally). The plan links to some of those local files, and those links only work in a checkout that has them.
 
 ## Skills
 
