@@ -17,7 +17,7 @@ One machine is a toy for a resold service. This is the step from "a server" to "
 2. Nodes report capacity (CPU, memory, disk, runtimes, labels) every 5 s.
 3. **Placement:** matching runtime, then labels, then the least loaded node that fits, with resources reserved in the same transaction as the decision.
 4. **Edge proxy** on every node, serving the [endpoints](../README.md#endpoints): `api.<cluster domain>` is forwarded to the controller, and `<port>-<sandbox id>.<cluster domain>` (ports and the agent's `envd` traffic) to the node that owns the sandbox, from a sandbox-to-node map the controller pushes.
-5. **DNS and TLS:** every node answers DNS for the cluster's zone (`<cluster>.lewbox.internal` by default), pointing at healthy ingress nodes, and serves the cluster CA's wildcard certificate. With a public domain and a DNS profile (Cloudflare, as on `main`), the controller instead keeps `<domain>` and `*.<domain>` records in public DNS and gets a certificate through ACME DNS-01.
+5. **DNS and TLS:** every node answers DNS for the cluster's zone (`<cluster>.lewbox.internal` by default), pointing at healthy ingress nodes, and serves the cluster CA's wildcard certificate. With a public domain and a DNS profile (Cloudflare, Route 53, DigitalOcean or Hetzner, README Decision 21), the controller instead keeps `<domain>` and `*.<domain>` records in public DNS and gets a certificate through ACME DNS-01.
 6. **Drain:** no new placements on the node. Its running sandboxes are listed, and the operator kills them or waits (moving them needs phase 06).
 7. **Remove:** a drained node leaves the cluster, and its certificate is revoked.
 8. The console shows each node's health, capacity and sandboxes, as `main`'s Servers pages do.
@@ -50,6 +50,7 @@ None.
 - Dashboard: node list, drain and remove actions, sent down the link.
 - CLI: `lewbox node list|drain|remove`.
 - Config: the cluster's domain and DNS profile, set in the console.
+- DNS profiles: a `dns.Provider` interface (list, upsert and delete records; the DNS-01 TXT challenge), with Cloudflare, Route 53, DigitalOcean and Hetzner implementations and a fake for tests. Each profile is tested on save, as on `main` (write and delete a TXT record).
 
 ## Security
 
@@ -99,7 +100,7 @@ The phase is done when all of these pass:
 - [ ] Running the console's "Add server" line on two more fresh VMs gives a three-node cluster, all healthy within 60 s of each command.
 - [ ] A `--headless` cluster grows to two nodes with `--controller-url` and a token from `lewbox cluster token create`, with no dashboard anywhere.
 - [ ] 30 sandboxes created through the SDK spread across all three nodes, and none is over-reserved.
-- [ ] With a DNS profile set, `https://<port>-<id>.<domain>` reaches a web server inside a sandbox with a valid certificate, through any node.
+- [ ] With a DNS profile for each of the four providers, records follow joins and removals, and `https://<port>-<id>.<domain>` reaches a web server inside a sandbox with a valid certificate, through any node.
 - [ ] `https://api.<domain>` answers through every node, including nodes that aren't the controller.
 - [ ] Stop the controller: running sandboxes stay reachable through every node, and creates fail with a clear error until it's back.
 - [ ] Stop an ingress node: it's out of DNS within 60 s, and SDK calls keep working.

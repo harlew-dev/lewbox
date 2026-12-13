@@ -24,6 +24,8 @@ Then: "maybe also rename 'orchestrator' to 'dashboard'", and how endpoint URLs w
 
 Then: "we shouldn't be dependant on sslip.io, for local development or closed-network", and background syncing "every say 1 minute, one running per-sandbox at a time [...] it shouldnt impact performance of the sandbox [...] ideally the uploading doesn't use the RAM memory": the [Endpoints](#endpoints) section and [phase 06](phases/06-snapshots.md).
 
+Then: "for production/online servers, the requirements are domain with DNS via API support, and for local development (offline/internal networks) we can use the offline mode": the [Requirements by setup](#requirements-by-setup) section.
+
 > "the end goal of the application is: 1 line install: {url}/install.sh (with optional auto-join a cluster or orchestrator) --orchestrator-url={x} --cluster={name} --cluster-token={token} so you run it, joins cluster, and its online. [...] easier to install. kept simple and minimalistic."
 
 Restated: one Go binary, `lewbox`, plays three roles. A machine can run any of them, or all three.
@@ -101,6 +103,19 @@ Customers never call the dashboard for sandboxes. **Each cluster has its own dom
 - **Why HTTPS even on a LAN:** the E2B SDK always uses `https://api.<domain>` and `https://<port>-<id>.<domain>` for a custom domain (checked in `e2b/connection_config.py`). Its `E2B_API_URL` and `E2B_SANDBOX_URL` overrides are marked deprecated, so Lewbox doesn't rely on them, though the proxy also accepts the SDK's `E2b-Sandbox-Id` and `E2b-Sandbox-Port` headers.
 - **Clusters behind NAT:** the link means the dashboard never needs to reach them, but customers do. Ingress nodes need a port forward, or later a tunnel.
 
+## Requirements by setup
+
+| Setup | Cluster domain | DNS | Certificate | For |
+| --- | --- | --- | --- | --- |
+| **Public, automatic** (recommended) | Your domain, e.g. `eu-west.example.com` | A DNS profile (provider API): Lewbox keeps `api.` and `*.` pointed at healthy nodes | Let's Encrypt wildcard, issued and renewed automatically | Online production |
+| **Public, managed by you** | Your domain | You create the `api.` and `*.` records, pointing at the ingress nodes or a load balancer | You supply one, or run your own ACME client | A DNS host Lewbox has no API for, or DNS managed centrally |
+| **Internal** | `<name>.lewbox.internal`, or your own internal domain | The nodes answer DNS themselves; your network forwards the zone to them | The cluster's own certificate authority, which clients trust | Local development, homelabs, closed or air-gapped networks, internal production |
+
+- **Why online production needs DNS API access:** the SDK needs a wildcard certificate for `*.<domain>`, which Let's Encrypt only issues through DNS-01 challenges, and those write DNS records. The same access lets the controller drop a dead node from DNS within a minute. Without it, both are manual.
+- **The dashboard is separate:** one hostname (`lewbox.example.com`) with a plain A record and no wildcard. It gets its certificate through ordinary HTTP-01 ACME, or sits behind an existing reverse proxy, so it never needs a DNS API. An internal dashboard can use the internal CA.
+- **Ingress nodes** need public IPs on port 443, or a port forward. Behind NAT, management still works through the link, but customers can't reach sandboxes.
+- **DNS providers for 1.0:** Cloudflare, Route 53, DigitalOcean and Hetzner (Decision 21), behind one interface so more can be added.
+
 ## Phases
 
 | # | Plan | Adds | Needs | Status |
@@ -165,6 +180,8 @@ Customers never call the dashboard for sandboxes. **Each cluster has its own dom
 | 18 | Built-in DNS: standard library or `miekg/dns`? | **Standard library.** It answers only A, AAAA and SOA for its own zone (about 200 lines), so a dependency isn't worth it |
 | **19** | **Where snapshots live** | **Tiered: each node's cache, R copies on other nodes (default 2), and an optional bucket** (phase 06). Resume at LAN speed, no hard dependency on S3, and nodes with little disk still work |
 | **20** | **Background sync** | **Every minute, one job per sandbox, disk only,** using reflink copies on XFS or btrfs so the sandbox isn't paused or slowed; memory only on pause (phase 06, your call, 2026-12-13) |
+| **21** | **DNS providers for 1.0** | **Cloudflare, Route 53, DigitalOcean and Hetzner,** behind one `dns.Provider` interface (records plus the DNS-01 TXT challenge) with a fake for tests, so "DNS via API" isn't "Cloudflare only". More are added on request |
+| 22 | Dashboard certificate | HTTP-01 ACME on its own hostname by default, or `--no-tls` behind an existing reverse proxy; no DNS API needed |
 
 ## End state
 

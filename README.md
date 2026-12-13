@@ -65,4 +65,13 @@ with Sandbox() as sandbox:
 - Docker, or `/dev/kvm` for Firecracker. The installer sets up whichever fits.
 - The data directory on XFS or btrfs (for background sync); `--data-device` can format a spare disk.
 - Optional: an S3-compatible bucket (S3, R2, MinIO) for an off-site copy. Without one, snapshots are copied between the cluster's own servers.
-- No domain needed: without one, the cluster uses `<name>.lewbox.internal` with its own DNS and certificate authority, offline included.
+
+**Domains and certificates** depend on where it runs:
+
+| Setup | Cluster domain | DNS | Certificate | For |
+| --- | --- | --- | --- | --- |
+| **Public, automatic** (recommended) | Your domain, e.g. `eu-west.example.com` | A DNS profile (provider API): Lewbox keeps `api.` and `*.` pointed at healthy nodes | Let's Encrypt wildcard, issued and renewed automatically | Online production |
+| **Public, managed by you** | Your domain | You create the `api.` and `*.` records, pointing at the ingress nodes or a load balancer | You supply one, or run your own ACME client | A DNS host Lewbox has no API for, or DNS managed centrally |
+| **Internal** | `<name>.lewbox.internal`, or your own internal domain | The nodes answer DNS themselves; your network forwards the zone to them | The cluster's own certificate authority, which clients trust | Local development, homelabs, closed or air-gapped networks, internal production |
+
+Online production needs a domain whose DNS Lewbox can manage through an API (Cloudflare, Route 53, DigitalOcean or Hetzner), because the SDK needs a wildcard certificate and Let's Encrypt only issues those through DNS. The dashboard's own hostname needs only an ordinary A record.
