@@ -38,7 +38,7 @@ None; every feature is needed for the end goal.
 
 - Many nodes per cluster: [phase 04](04-clusters.md).
 - Per-second usage and E2B-style limits: [phase 08](08-usage-and-limits.md).
-- Importing a `main` instance's accounts: [phase 09](09-release.md).
+- Importing a `main` instance's accounts: [phase 10](10-release.md).
 
 ## Design
 

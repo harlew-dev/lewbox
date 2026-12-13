@@ -28,6 +28,8 @@ Then: "for production/online servers, the requirements are domain with DNS via A
 
 Then: separate domains for the API and sandboxes ("cluster-1.api.{domain} and the sandboxes use a seperate domain if available [...] e.g. api domain: lewbox.com, sandbox domain: on-compute.run"), and "similar to aerolvm we should have public/private port forwards": the [Endpoints](#endpoints) and [Ports](#ports-public-private-and-token-links) sections.
 
+Then: "tcp ports, tls ports would be useful for game servers, which may be a use case of this. the per-sandbox custom domains are nice too": [phase 09](phases/09-ports-and-domains.md).
+
 > "the end goal of the application is: 1 line install: {url}/install.sh (with optional auto-join a cluster or orchestrator) --orchestrator-url={x} --cluster={name} --cluster-token={token} so you run it, joins cluster, and its online. [...] easier to install. kept simple and minimalistic."
 
 Restated: one Go binary, `lewbox`, plays three roles. A machine can run any of them, or all three.
@@ -40,7 +42,7 @@ Restated: one Go binary, `lewbox`, plays three roles. A machine can run any of t
 
 ## The end goal
 
-Every phase moves toward this, and [phase 09](phases/09-release.md) proves it on fresh machines.
+Every phase moves toward this, and [phase 10](phases/10-release.md) proves it on fresh machines.
 
 ```bash
 # Single node: the dashboard and a one-machine cluster (in a terminal, the form asks first)
@@ -125,7 +127,7 @@ Learned from AerolVM's public URLs (its `public-urls` docs), and kept compatible
 - **The in-sandbox agent's port** always needs the sandbox's agent token, whatever the setting.
 - **Host header:** `maskRequestHost` (per sandbox) rewrites `Host` to a value like `localhost` for dev servers that reject unknown names (Vite, Django's `ALLOWED_HOSTS`).
 - **Plans and operators** can set the default (for example, every port private on a cluster for internal tools) and forbid `public`.
-- **Later:** TLS ports through SNI on 443, plain TCP ports, and custom domains per sandbox (as AerolVM has).
+- **TCP, UDP and TLS ports, and custom domains per sandbox,** are [phase 09](phases/09-ports-and-domains.md).
 
 ## Requirements by setup
 
@@ -152,7 +154,8 @@ Learned from AerolVM's public URLs (its `public-urls` docs), and kept compatible
 | 06 | [snapshots](phases/06-snapshots.md) | Background disk sync every minute, pause and resume on any node with the same ID, the tiered store (cache, peer copies, optional bucket) | 05 | draft |
 | 07 | [backups-and-recovery](phases/07-backups-and-recovery.md) | Crash recovery from the latest sync with fencing, backups and rollback, controller backup | 06 | draft |
 | 08 | [usage-and-limits](phases/08-usage-and-limits.md) | Per-second usage, E2B-style limits, allowances | 07 | draft |
-| 09 | [release](phases/09-release.md) | The end goal on fresh machines, `lewbox update`, import from a `main` instance, docs, 1.0 | 08 | draft |
+| 09 | [ports-and-domains](phases/09-ports-and-domains.md) | TCP and UDP ports (game servers, databases) with stable addresses, TLS ports on 443, source-address allowlists, and custom domains per sandbox | 08 | draft |
+| 10 | [release](phases/10-release.md) | The end goal on fresh machines, `lewbox update`, import from a `main` instance, docs, 1.0 | 09 | draft |
 
 **Next:** confirm the decisions below and in phases 01 and 02. Before 02 starts, measure what's slow on AerolVM today (Decision 9).
 
@@ -210,6 +213,7 @@ Learned from AerolVM's public URLs (its `public-urls` docs), and kept compatible
 | **24** | **A separate sandbox domain: required or recommended?** | **Recommended, not required.** The docs explain the cookie and reputation reasons and the Public Suffix List entry; one domain for both still works |
 | **25** | **Ports: which default?** | **Public, as on E2B,** so the E2B SDK's previews work unchanged. `allowPublicTraffic: false` makes every port private. Per-port `token` share links and `closed`, from AerolVM, come through Lewbox's port API. Plans and clusters can change the default and forbid `public` |
 | 26 | Where the port settings live | In the controller's sandbox record, enforced by every node's proxy, kept across pause, resume and moves |
+| **27** | **TCP, UDP and TLS ports, and custom domains, in 1.0?** | **Yes, as phase 09,** before the release. Game servers are a use case, and they need UDP and addresses that survive moving nodes (your call, 2026-12-13) |
 
 ## End state
 

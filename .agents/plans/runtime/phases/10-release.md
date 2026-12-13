@@ -1,7 +1,7 @@
-# 09 · Release 1.0: the end goal on fresh machines
+# 10 · Release 1.0: the end goal on fresh machines
 
 Status: **draft 2026-12-13**
-Needs: [08](08-usage-and-limits.md). Part of: [runtime](../README.md).
+Needs: [09](09-ports-and-domains.md). Part of: [runtime](../README.md).
 
 ## Overview
 
@@ -87,6 +87,7 @@ The 1.0 end goal is met when all of these pass on fresh machines with the publis
 - [ ] `curl -fsSL {url}/install.sh | sh -s -- --dashboard-only` on a fresh VPS gives a console over HTTPS.
 - [ ] For two clusters, the console's "Add server" line run on 3 fresh machines each (one cluster Firecracker, one Docker, all behind NAT with no inbound management port) has every machine online in the console within 60 s of its command finishing.
 - [ ] A customer signs up, makes a key, and the E2B SDK runs, pauses and resumes a sandbox in each region, with the same ID after resume on another node.
+- [ ] A game server in a sandbox keeps its `udp://` and `tcp://` addresses, and a web app its custom domain, across a pause and resume on another node.
 - [ ] Powering off a node loses only about a minute of work: each sandbox comes back from its latest background sync.
 - [ ] Stopping the dashboard doesn't interrupt any customer; restarting it shows every second of usage.
 - [ ] `curl -fsSL {url}/install.sh | sh` on one fresh machine, accepting the form's defaults, gives a single node, and the E2B SDK works against it within 5 minutes of starting.

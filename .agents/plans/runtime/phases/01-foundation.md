@@ -32,8 +32,8 @@ None; this is the skeleton every later phase needs.
 
 ## Future features
 
-- `lewbox update` with rollback: [phase 09](09-release.md).
-- Install from a mirror (`--from`), as on `main`: phase 09 if wanted.
+- `lewbox update` with rollback: [phase 10](10-release.md).
+- Install from a mirror (`--from`), as on `main`: phase 10 if wanted.
 
 ## Design
 

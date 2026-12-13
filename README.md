@@ -57,6 +57,7 @@ with Sandbox() as sandbox:
 - **Crash recovery:** a crashed server's sandboxes come back elsewhere from a sync about a minute old, plus optional backups to roll back to.
 - **Per-second usage** and E2B-style limits per plan.
 - **Ports over HTTPS** on your own domain: public, private, or opened with an expiring share link.
+- **TCP and UDP ports** with addresses that stay the same when a sandbox moves, for game servers and databases, plus TLS ports and **custom domains** per sandbox.
 - **One dashboard** for one server or many clusters.
 
 ## Requirements
