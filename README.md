@@ -57,7 +57,8 @@ with Sandbox() as sandbox:
 - **Crash recovery:** a crashed server's sandboxes come back elsewhere from a sync about a minute old, plus optional backups to roll back to.
 - **Per-second usage** and E2B-style limits per plan.
 - **Ports over HTTPS** on your own domain: public, private, or opened with an expiring share link.
-- **TCP and UDP ports** with addresses that stay the same when a sandbox moves, for game servers and databases, plus TLS ports and **custom domains** per sandbox.
+- **TCP and UDP ports** with addresses that stay the same when a sandbox moves, for game servers and databases, plus TLS ports, **sandbox names** (`myserver.cluster-1.on-compute.run`) and **custom domains** for a port or a whole sandbox.
+- **Dedicated IPs** (after 1.0): add a pool of addresses, and assign one to a sandbox so every port works at its own number (`play.acme.com:25565`).
 - **One dashboard** for one server or many clusters.
 
 ## Requirements

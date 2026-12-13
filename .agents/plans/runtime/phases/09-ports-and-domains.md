@@ -1,4 +1,4 @@
-# 09 · TCP, UDP and TLS ports, and custom domains
+# 09 · TCP, UDP and TLS ports, sandbox names and custom domains
 
 Status: **draft 2026-12-13**
 Needs: [08](08-usage-and-limits.md) (and the edge proxy from [04](04-clusters.md), moves from [06](06-snapshots.md)). Part of: [runtime](../README.md).
@@ -10,6 +10,10 @@ Sandboxes can serve more than websites. A **TCP** or **UDP** port gives a game s
 The user's words (2026-12-13):
 
 > "tcp ports, tls ports would be useful for game servers, which may be a use case of this. the per-sandbox custom domains are nice too"
+
+> "would it be possible to just have {sandbox_domain}:{port}, and the user can assign a custom domain from the sandbox domain (following the suffix of course like cluster-1.{domain}) so it forwards all ports, etc. [...] and also allow them to assign their own domain to it of course like {customer's domain}"
+
+Every port at its own number on a name (`name:25565`) needs an IP for that sandbox alone, because TCP and UDP carry no hostname. That's [phase 11](11-dedicated-ips.md). This phase gives names that work for web and TLS on any port, and for TCP and UDP at their allocated ports, with SRV records hiding the port for games that read them.
 
 Learned from AerolVM's `tcp-ports` and `custom-domains` docs. Added beyond it: UDP (most real-time games use it), addresses that survive moving nodes, and source-address allowlists.
 
@@ -32,10 +36,13 @@ The HTTP ports from phases 02 and 04 cover web apps. Game servers (UDP or TCP), 
 8. **Limits:** plans cap TCP, UDP and TLS ports per sandbox and per workspace, and custom domains per workspace. Operators can turn each feature off per cluster.
 9. **Usage:** bytes in and out per TCP, UDP and TLS port are recorded with the per-second usage from phase 08.
 10. Ports and domains show in the portal per sandbox, with their addresses, allowlists, verification state and certificate expiry.
+11. **Sandbox names:** a customer gives a sandbox a stable name, and it's reachable at `<name>.<cluster>.<sandbox base domain>`: web on 443 (to a chosen default port), other HTTP ports at `<port>-<name>.<cluster>.…`, TLS ports by SNI, and TCP and UDP ports at their allocated public ports. The cluster's wildcard certificate already covers these names, so there's no verification and no new certificate.
+12. **SRV records:** for a TCP or UDP port, Lewbox can publish an SRV record under the sandbox's name (for example `_minecraft._tcp.<name>.<cluster>.…` pointing at the allocated port). Games that read SRV records (Minecraft Java and others) then connect with just the name.
+13. **Whole-sandbox custom domains:** a customer's domain (`play.acme.com`) can point at a sandbox's name with a CNAME, instead of at one port. It then gets web on 443 with its own certificate, TLS by SNI, and TCP and UDP at the allocated ports. The docs show how to add matching SRV records on the customer's own DNS.
 
 ## MVP
 
-Features 1–10. Done when a game server in a sandbox keeps its `udp://` and `tcp://` addresses across a move to another node, and a custom domain serves HTTPS from the moment it's attached.
+Features 1–13. Done when a game server in a sandbox keeps its `udp://` and `tcp://` addresses across a move to another node, and a custom domain serves HTTPS from the moment it's attached.
 
 ## Optional
 
@@ -60,11 +67,17 @@ Features 1–10. Done when a game server in a sandbox keeps its `udp://` and `tc
 
 The edge proxy (phase 04) already terminates TLS on 443 for HTTP. For a port marked `tls`, it forwards the decrypted byte stream instead of parsing HTTP. One protocol per port: a port is `http`, `tls`, `tcp` or `udp`. Client certificates (mutual TLS) end at the proxy, so services that need them use a TCP port.
 
+### Sandbox names
+
+- **Rules:** a name is a DNS label (lowercase letters, digits and hyphens, up to 40 characters), unique within the cluster, held by one sandbox at a time. It can't start with a digit followed by a hyphen (so it can't look like `<port>-<id>`), and `api`, `ingress`, `www` and `_*` are reserved.
+- **Routing:** the edge proxy maps `<name>` and `<port>-<name>` hostnames to the sandbox through the controller's map, like sandbox IDs. Names move with the sandbox and are released when it's deleted (or kept by the workspace for a grace period, so a recreated server gets its name back).
+- **DNS:** the wildcard `*.<cluster>.<sandbox base>` already resolves every name to the ingress nodes. SRV records are written through the sandbox domain's DNS profile (or served by the built-in DNS in internal setups).
+
 ### Custom domains
 
 1. **Verify:** the customer adds `_lewbox-verify.<name>` TXT `lewbox-verify=<workspace token>`. The controller checks it through public DNS. The record belongs to the workspace, so it can be reused across sandboxes, and no other workspace can claim the name.
 2. **Point:** a CNAME to `ingress.<cluster>.<sandbox base domain>`, which follows the healthy ingress nodes. A root domain needs A records for the ingress addresses (or the DNS provider's ALIAS or flattening). The console warns that A records go stale when nodes change.
-3. **Attach:** `PUT /sandboxes/{id}/domains/{name}` with a target port. The controller issues the certificate with ACME HTTP-01 (any node answers the challenge, from tokens the controller pushes) before reporting the domain as ready.
+3. **Attach:** `PUT /sandboxes/{id}/domains/{name}` with a target port, or with `whole: true` to give the domain everything the sandbox's name has (web on its default port, TLS by SNI, TCP and UDP at the allocated ports). A whole-sandbox domain is pointed at the sandbox's name with a CNAME. The controller issues the certificate with ACME HTTP-01 (any node answers the challenge, from tokens the controller pushes) before reporting the domain as ready.
 4. **Serve:** every ingress node gets the certificate and route with the sandbox map. The port's visibility still applies: a `token` or `private` port behind a custom domain still needs its token.
 5. **Renew** 30 days before expiry. **Remove** on detach or when the sandbox is deleted.
 6. **Uniqueness:** a name is attached to one sandbox in one cluster at a time. The dashboard enforces this across clusters over the link.
@@ -73,7 +86,8 @@ The edge proxy (phase 04) already terminates TLS on 443 for HTTP. For a port mar
 
 - Ports: `PUT /sandboxes/{id}/ports/{port}` gains `protocol` (`http`, `tls`, `tcp`, `udp`), `allow` (CIDRs) and `direct` (bool), and returns the address. CLI: `lewbox port set … --protocol udp --allow 203.0.113.0/24`.
 - Domains: `GET /domains/verification` (the workspace's TXT value), `PUT /sandboxes/{id}/domains/{name}` (with a port), `GET` and `DELETE` the same, and `GET /domains/target` (the CNAME target). CLI: `lewbox domain add|list|remove`.
-- Controller tables: `sandbox_ports` gains protocol, public port, allowlist and direct; `port_allocations` (cluster port, sandbox, protocol), `custom_domains` (name, workspace, sandbox, port, state, cert expiry).
+- Names: `PUT /sandboxes/{id}/name` (with a default web port), `DELETE` the same; SRV records per port with `srv: {service: "minecraft", proto: "tcp"}`. CLI: `lewbox sandbox name <id> <name> --port 3000`.
+- Controller tables: `sandbox_names` (name, sandbox, default port, released_at); `sandbox_ports` gains protocol, public port, allowlist and direct; `port_allocations` (cluster port, sandbox, protocol), `custom_domains` (name, workspace, sandbox, port, state, cert expiry).
 - Cluster settings: the TCP and UDP port range, whether TCP, UDP, TLS and custom domains are enabled.
 - Plan limits: raw ports per sandbox and per workspace, custom domains per workspace.
 - Events: `port.opened`, `port.closed`, `domain.attached`, `domain.removed`, `domain.cert_failed`.
@@ -104,6 +118,9 @@ None given.
 - TLS: `openssl s_client -servername …` reaches a plain-TCP service; a client without SNI is refused.
 - Allowlists: an address outside the list gets no response; one inside connects.
 - Custom domains: a test domain verified, attached and serving HTTPS immediately; still serving after a move; refused for another workspace; detached on sandbox delete; renewal with a short-lived test certificate.
+- Names: a named sandbox serves web on 443, another HTTP port at `<port>-<name>`, and a UDP game server at `<name>…:<allocated port>`; the name follows the sandbox across a move; reserved and look-alike names are refused; a second sandbox can't take a held name.
+- SRV: a Minecraft Java client connects with only the name.
+- Whole-sandbox custom domain: `play.acme.com` CNAMEd to the name serves web with its own certificate and reaches the TCP and UDP ports.
 - Limits: each cap refuses with 429 at its value.
 
 ## Docs
@@ -124,6 +141,9 @@ None given.
 | 6 | When a custom domain's certificate is issued | At attach time after verification, so the first visitor never waits and names that don't point here never get one |
 | 7 | Custom domains in internal setups | Supported with the cluster CA, skipping public verification; clients must trust the CA |
 | 8 | Build Optional 1 (port reservations per workspace)? | No: future, if game hosts ask |
+| **9** | **Sandbox names under the cluster's sandbox domain** | **Yes:** free (covered by the wildcard certificate and DNS), and they make custom domains point at a whole sandbox. Every port at its own number needs [phase 11](11-dedicated-ips.md) |
+| 10 | Names after a sandbox is deleted | Held by the workspace for 7 days, then released |
+| 11 | SRV records | Published on request per port, under the sandbox's name |
 
 ## Not included
 
@@ -142,3 +162,6 @@ The phase is done when all of these pass:
 - [ ] A custom domain goes from TXT record to serving HTTPS with a valid certificate without the first visitor waiting, still serves after the sandbox moves nodes, and can't be attached by another workspace.
 - [ ] With the feature off on a cluster, raw ports and custom domains are refused with a clear error, and plan caps refuse with 429 at their values.
 - [ ] Bytes in and out per raw port show in the workspace's usage.
+- [ ] A sandbox named `myserver` serves its web app at `https://myserver.<cluster>.<sandbox base>`, another HTTP port at `https://3000-myserver.…`, and a UDP game server at `myserver.…:<allocated port>`, all unchanged after a move to another node.
+- [ ] A Minecraft Java client joins with only `myserver.<cluster>.<sandbox base>` (SRV record), and with only `play.acme.com` once the customer adds the documented records.
+- [ ] `play.acme.com`, CNAMEd to the sandbox's name and attached whole, serves HTTPS with its own certificate and reaches the sandbox's TCP and UDP ports.
