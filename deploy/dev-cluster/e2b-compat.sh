@@ -151,7 +151,7 @@ replace_or_insert() { # blockfile
 	if grep -qxF "$head" "$PAGE"; then
 		awk -v head="$head" -v bf="$block" '
 			$0 == head { while ((getline line < bf) > 0) print line; close(bf); skip = 1; next }
-			skip && /^## lewbox / { skip = 0 }
+			skip && /^## lewbox / { print ""; skip = 0 }
 			!skip { print }
 		' "$PAGE" >"$tmp"
 	elif grep -q '^## lewbox ' "$PAGE"; then
@@ -162,7 +162,10 @@ replace_or_insert() { # blockfile
 	else
 		{ cat "$PAGE"; echo; cat "$block"; } >"$tmp"
 	fi
-	mv "$tmp" "$PAGE"
+	# Write in place rather than mv, so the page keeps its mode: mktemp makes
+	# 0600 files, which the Docker builds cannot read.
+	cat "$tmp" >"$PAGE"
+	rm -f "$tmp"
 }
 
 DOCKER="$CACHE/e2b-compat-docker.json"

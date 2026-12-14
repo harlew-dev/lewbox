@@ -17,7 +17,7 @@ Lewbox does not implement E2B: AerolVM serves an E2B-compatible endpoint at `/e2
 
 The first step of each run is a fresh dev cluster, so a result never depends on what ran before. Only the JavaScript SDK is checked; the Python SDK is not.
 
-## lewbox v0.6 · AerolVM v0.7.11 · e2b (JS) 2.50.0
+## lewbox v0.7 · AerolVM v0.7.11 · e2b (JS) 2.50.0
 
 | Capability | Docker | Firecracker | Notes |
 |---|---|---|---|
