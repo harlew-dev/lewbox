@@ -49,7 +49,7 @@ lewbox install --runtime firecracker --public-host 127.0.0.1    # Firecracker, a
 lewbox node add
 ```
 
-Firecracker can't use local mode, so `--public-host 127.0.0.1` starts a one-node cluster instead. Either way, Lewbox binds AerolVM's API, SSH gateway and cluster ports to `127.0.0.1`. Such a cluster can't take other nodes.
+Firecracker can't use local mode, so `--public-host 127.0.0.1` starts a one-node cluster instead. Either way, Lewbox binds AerolVM's API, SSH gateway and cluster ports to `127.0.0.1`. Such a cluster can't take other nodes. Nested virtualization can make Firecracker boot slowly; if a create fails with a `vsock handshake` error, raise [`firecracker_handshake_timeout`](../clusters/advanced-settings.md#firecracker-boot-wait) (for example `30s`).
 
 ## What `lewbox install` checks on WSL
 

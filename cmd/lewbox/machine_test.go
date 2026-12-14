@@ -784,7 +784,8 @@ func TestNodeAddNewClusterAdvanced(t *testing.T) {
 		"--admin-url", fake.URL(), "--endpoint-url", fake.URL(),
 		"--docker-timeout", "1h", "--max-sandbox-cpu", "4", "--max-sandbox-memory-mb", "4096",
 		"--max-sandbox-disk-gb", "50", "--idle-stop-minutes", "30",
-		"--destroy-if-idle-for", "24h", "--max-age", "168h", "--firecracker-vm-slots", "512")
+		"--destroy-if-idle-for", "24h", "--max-age", "168h", "--firecracker-vm-slots", "512",
+		"--firecracker-handshake-timeout", "30s")
 	if code != 0 {
 		t.Fatalf("node add: exit %d: %s", code, errOut)
 	}
@@ -797,7 +798,8 @@ func TestNodeAddNewClusterAdvanced(t *testing.T) {
 		detail.MaxSandboxDiskGB == nil || *detail.MaxSandboxDiskGB != 50 ||
 		detail.IdleStopMinutes == nil || *detail.IdleStopMinutes != 30 ||
 		detail.DestroyIfIdleFor != "24h" || detail.MaxAge != "168h" ||
-		detail.FirecrackerVMSlots == nil || *detail.FirecrackerVMSlots != 512 {
+		detail.FirecrackerVMSlots == nil || *detail.FirecrackerVMSlots != 512 ||
+		detail.FirecrackerHandshakeTimeout != "30s" {
 		t.Errorf("cluster settings = %+v", detail.AdvancedSettings)
 	}
 
@@ -806,15 +808,16 @@ func TestNodeAddNewClusterAdvanced(t *testing.T) {
 	want := machine.NodeFiles{
 		Runtime: "firecracker",
 		Advanced: machine.AdvancedSettings{
-			DockerTimeout:      "1h",
-			MaxSandboxCPU:      &cpu,
-			MaxSandboxMemoryMB: &memory,
-			MaxSandboxDiskGB:   &disk,
-			IdleStopMinutes:    &idle,
-			DestroyIfIdleFor:   "24h",
-			MaxAge:             "168h",
-			FirecrackerVMSlots: &slots,
-			BlockPrivateEgress: true,
+			DockerTimeout:               "1h",
+			MaxSandboxCPU:               &cpu,
+			MaxSandboxMemoryMB:          &memory,
+			MaxSandboxDiskGB:            &disk,
+			IdleStopMinutes:             &idle,
+			DestroyIfIdleFor:            "24h",
+			MaxAge:                      "168h",
+			FirecrackerVMSlots:          &slots,
+			FirecrackerHandshakeTimeout: "30s",
+			BlockPrivateEgress:          true,
 		},
 	}
 	if got := h.files[machine.CreatePolicyFile]; got != want.CreatePolicyContent() {
@@ -1580,7 +1583,8 @@ func TestNodeConfigureAdvancedSettings(t *testing.T) {
 	if _, errOut, code := e.cli("cluster", "set", "lab",
 		"--docker-timeout", "1h", "--max-sandbox-cpu", "4", "--max-sandbox-memory-mb", "4096",
 		"--max-sandbox-disk-gb", "50", "--idle-stop-minutes", "30",
-		"--destroy-if-idle-for", "24h", "--max-age", "168h", "--firecracker-vm-slots", "512"); code != 0 {
+		"--destroy-if-idle-for", "24h", "--max-age", "168h", "--firecracker-vm-slots", "512",
+		"--firecracker-handshake-timeout", "30s"); code != 0 {
 		t.Fatalf("cluster set: exit %d: %s", code, errOut)
 	}
 
@@ -1599,15 +1603,16 @@ func TestNodeConfigureAdvancedSettings(t *testing.T) {
 	want := machine.NodeFiles{
 		Runtime: "firecracker",
 		Advanced: machine.AdvancedSettings{
-			DockerTimeout:      "1h",
-			MaxSandboxCPU:      &cpu,
-			MaxSandboxMemoryMB: &memory,
-			MaxSandboxDiskGB:   &disk,
-			IdleStopMinutes:    &idle,
-			DestroyIfIdleFor:   "24h",
-			MaxAge:             "168h",
-			FirecrackerVMSlots: &slots,
-			BlockPrivateEgress: true,
+			DockerTimeout:               "1h",
+			MaxSandboxCPU:               &cpu,
+			MaxSandboxMemoryMB:          &memory,
+			MaxSandboxDiskGB:            &disk,
+			IdleStopMinutes:             &idle,
+			DestroyIfIdleFor:            "24h",
+			MaxAge:                      "168h",
+			FirecrackerVMSlots:          &slots,
+			FirecrackerHandshakeTimeout: "30s",
+			BlockPrivateEgress:          true,
 		},
 	}
 	if got := h.files[machine.CreatePolicyFile]; got != want.CreatePolicyContent() {
@@ -1627,7 +1632,7 @@ func TestNodeConfigureAdvancedSettings(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("node settings: exit %d: %s", code, errOut)
 	}
-	for _, want := range []string{`"docker_timeout":"1h"`, `"max_sandbox_cpu":4`, `"firecracker_vm_slots":512`} {
+	for _, want := range []string{`"docker_timeout":"1h"`, `"max_sandbox_cpu":4`, `"firecracker_vm_slots":512`, `"firecracker_handshake_timeout":"30s"`} {
 		if !strings.Contains(settingsOut, want) {
 			t.Errorf("cluster node settings %s is missing %q", settingsOut, want)
 		}

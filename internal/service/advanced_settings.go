@@ -30,6 +30,10 @@ const (
 
 	minFirecrackerSlots = 256
 	maxFirecrackerSlots = 1024
+
+	// Firecracker handshake timeout: AerolVM refuses to start outside these.
+	minFirecrackerHandshake = time.Second
+	maxFirecrackerHandshake = 2 * time.Minute
 )
 
 // AdvancedSettings is the per-cluster AerolVM tuning Lewbox manages. It is
@@ -52,6 +56,10 @@ type AdvancedSettings struct {
 	// FirecrackerVMSlots is SB_FIRECRACKER_TAP_POOL_SIZE. Firecracker
 	// clusters only; null means AerolVM's default of 256.
 	FirecrackerVMSlots *int64 `json:"firecracker_vm_slots"`
+	// FirecrackerHandshakeTimeout is SB_FIRECRACKER_HANDSHAKE_TIMEOUT, a Go
+	// duration from 1s to 2m. Firecracker clusters only; empty means not
+	// written, so AerolVM's own 5s default applies.
+	FirecrackerHandshakeTimeout string `json:"firecracker_handshake_timeout"`
 	// BlockPrivateEgress keeps every sandbox off private networks (RFC 1918,
 	// link-local, CGNAT, multicast) with an AerolVM egress deny floor that a
 	// sandbox's own egress policy cannot open. On by default.
@@ -131,15 +139,16 @@ func optionalStringValue(o Optional[string]) string {
 // advancedFromAdd builds the requested settings from a create request.
 func advancedFromAdd(req AddClusterRequest) AdvancedSettings {
 	out := AdvancedSettings{
-		DockerTimeout:      req.DockerTimeout,
-		DestroyIfIdleFor:   req.DestroyIfIdleFor,
-		MaxAge:             req.MaxAge,
-		MaxSandboxCPU:      req.MaxSandboxCPU,
-		MaxSandboxMemoryMB: req.MaxSandboxMemoryMB,
-		MaxSandboxDiskGB:   req.MaxSandboxDiskGB,
-		IdleStopMinutes:    req.IdleStopMinutes,
-		FirecrackerVMSlots: req.FirecrackerVMSlots,
-		BlockPrivateEgress: req.BlockPrivateEgress == nil || *req.BlockPrivateEgress,
+		DockerTimeout:               req.DockerTimeout,
+		DestroyIfIdleFor:            req.DestroyIfIdleFor,
+		MaxAge:                      req.MaxAge,
+		MaxSandboxCPU:               req.MaxSandboxCPU,
+		MaxSandboxMemoryMB:          req.MaxSandboxMemoryMB,
+		MaxSandboxDiskGB:            req.MaxSandboxDiskGB,
+		IdleStopMinutes:             req.IdleStopMinutes,
+		FirecrackerVMSlots:          req.FirecrackerVMSlots,
+		FirecrackerHandshakeTimeout: req.FirecrackerHandshakeTimeout,
+		BlockPrivateEgress:          req.BlockPrivateEgress == nil || *req.BlockPrivateEgress,
 	}
 	return out
 }
@@ -176,12 +185,15 @@ func advancedFromRow(r db.Cluster) AdvancedSettings {
 		v := r.FirecrackerVmSlots.Int64
 		out.FirecrackerVMSlots = &v
 	}
+	if r.FirecrackerHandshakeTimeout.Valid {
+		out.FirecrackerHandshakeTimeout = r.FirecrackerHandshakeTimeout.String
+	}
 	return out
 }
 
 // advancedParams turns settings into the columns of CreateCluster and
 // UpdateClusterSettings.
-func advancedParams(a AdvancedSettings) (string, sql.NullFloat64, sql.NullInt64, sql.NullInt64, sql.NullInt64, sql.NullString, sql.NullString, sql.NullInt64, int64) {
+func advancedParams(a AdvancedSettings) (string, sql.NullFloat64, sql.NullInt64, sql.NullInt64, sql.NullInt64, sql.NullString, sql.NullString, sql.NullInt64, sql.NullString, int64) {
 	timeout := a.DockerTimeout
 	if timeout == "" {
 		timeout = formatDuration(DefaultDockerTimeout)
@@ -206,7 +218,9 @@ func advancedParams(a AdvancedSettings) (string, sql.NullFloat64, sql.NullInt64,
 	return timeout, cpu, memory, disk, idle,
 		sql.NullString{String: a.DestroyIfIdleFor, Valid: a.DestroyIfIdleFor != ""},
 		sql.NullString{String: a.MaxAge, Valid: a.MaxAge != ""},
-		slots, boolInt(a.BlockPrivateEgress)
+		slots,
+		sql.NullString{String: a.FirecrackerHandshakeTimeout, Valid: a.FirecrackerHandshakeTimeout != ""},
+		boolInt(a.BlockPrivateEgress)
 }
 
 // NormalizeAdvanced validates a cluster's advanced settings and returns their
@@ -256,6 +270,10 @@ func normalizeAdvanced(a AdvancedSettings, runtime string, current *AdvancedSett
 		previous = current.FirecrackerVMSlots
 	}
 	out.FirecrackerVMSlots, err = clusterFirecrackerSlots(a.FirecrackerVMSlots, runtime, previous)
+	if err != nil {
+		return AdvancedSettings{}, err
+	}
+	out.FirecrackerHandshakeTimeout, err = clusterFirecrackerHandshakeTimeout(a.FirecrackerHandshakeTimeout, runtime)
 	if err != nil {
 		return AdvancedSettings{}, err
 	}
@@ -369,6 +387,27 @@ func clusterFirecrackerSlots(raw *int64, runtime string, current *int64) (*int64
 	return &value, nil
 }
 
+// clusterFirecrackerHandshakeTimeout checks SB_FIRECRACKER_HANDSHAKE_TIMEOUT.
+// AerolVM refuses to start sandboxd on every node when the value is not a
+// duration from 1s to 2m, so validation is strict here.
+func clusterFirecrackerHandshakeTimeout(raw, runtime string) (string, error) {
+	value := strings.TrimSpace(raw)
+	if value == "" {
+		return "", nil
+	}
+	if runtime != "firecracker" {
+		return "", invalidField("firecracker_handshake_timeout", "firecracker_handshake_timeout only applies to Firecracker clusters")
+	}
+	d, err := time.ParseDuration(value)
+	if err != nil {
+		return "", invalidField("firecracker_handshake_timeout", "firecracker_handshake_timeout must be a duration such as 30s, from 1s to 2m")
+	}
+	if d < minFirecrackerHandshake || d > maxFirecrackerHandshake {
+		return "", invalidField("firecracker_handshake_timeout", "firecracker_handshake_timeout must be between 1s and 2m")
+	}
+	return formatDuration(d), nil
+}
+
 // advancedSet reports whether the cluster asks for anything beyond Lewbox's
 // defaults. A node that reported none is not judged against a cluster that
 // sets none.
@@ -376,7 +415,7 @@ func advancedSet(a AdvancedSettings) bool {
 	for _, field := range []string{
 		"docker_timeout", "max_sandbox_cpu", "max_sandbox_memory_mb", "max_sandbox_disk_gb",
 		"idle_stop_minutes", "destroy_if_idle_for", "max_age", "firecracker_vm_slots",
-		"block_private_egress",
+		"firecracker_handshake_timeout", "block_private_egress",
 	} {
 		if advancedFieldSet(a, field) {
 			return true
@@ -404,6 +443,8 @@ func advancedFieldSet(a AdvancedSettings, field string) bool {
 		return a.MaxAge != ""
 	case "firecracker_vm_slots":
 		return a.FirecrackerVMSlots != nil
+	case "firecracker_handshake_timeout":
+		return a.FirecrackerHandshakeTimeout != ""
 	case "block_private_egress":
 		// On is the default, but a node that reported no settings predates
 		// the guard and does not have it, so on counts as set.
@@ -431,6 +472,8 @@ func advancedValue(a AdvancedSettings, field string) string {
 		return a.MaxAge
 	case "firecracker_vm_slots":
 		return formatOptionalInt(a.FirecrackerVMSlots)
+	case "firecracker_handshake_timeout":
+		return a.FirecrackerHandshakeTimeout
 	case "block_private_egress":
 		if a.BlockPrivateEgress {
 			return "on"
@@ -459,7 +502,7 @@ func advancedAuditChanges(changes map[string]Change, before, after AdvancedSetti
 	for _, field := range []string{
 		"docker_timeout", "max_sandbox_cpu", "max_sandbox_memory_mb", "max_sandbox_disk_gb",
 		"idle_stop_minutes", "destroy_if_idle_for", "max_age", "firecracker_vm_slots",
-		"block_private_egress",
+		"firecracker_handshake_timeout", "block_private_egress",
 	} {
 		from, to := advancedValue(before, field), advancedValue(after, field)
 		if from != to {
@@ -475,9 +518,9 @@ func advancedDriftReasons(want AdvancedSettings, applied sql.NullString, runtime
 		"docker_timeout", "max_sandbox_cpu", "max_sandbox_memory_mb", "max_sandbox_disk_gb",
 		"idle_stop_minutes", "destroy_if_idle_for", "max_age", "block_private_egress",
 	}
-	// The pool exists only on Firecracker clusters.
+	// The pool and handshake timeout exist only on Firecracker clusters.
 	if runtime == "firecracker" {
-		fields = append(fields, "firecracker_vm_slots")
+		fields = append(fields, "firecracker_vm_slots", "firecracker_handshake_timeout")
 	}
 	reasons := make([]string, 0, len(fields))
 	if !applied.Valid {

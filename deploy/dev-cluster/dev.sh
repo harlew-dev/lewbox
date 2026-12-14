@@ -149,8 +149,14 @@ cmd_cluster() {
 	local pids=()
 	for n in "${nodes[@]}"; do install "$n" >"$HERE/.cache/install-$n.log" 2>&1 & pids+=($!); done
 	for i in "${!pids[@]}"; do wait "${pids[$i]}" || { tail -30 "$HERE/.cache/install-${nodes[$i]}.log"; die "install failed on ${nodes[$i]}"; }; done
-	say "node-1: lewbox node add --new-cluster $CLUSTER"
-	lb node-1 node add node-1 --new-cluster "$CLUSTER"
+	# A nested-KVM host needs longer than AerolVM's 5s boot wait, and the
+	# Firecracker e2e proves sandboxd starts with the value written.
+	local add=(node add node-1 --new-cluster "$CLUSTER")
+	if [[ $RUNTIME == firecracker ]]; then
+		add+=(--firecracker-handshake-timeout 30s)
+	fi
+	say "node-1: lewbox ${add[*]}"
+	lb node-1 "${add[@]}"
 	for n in "${nodes[@]:1}"; do
 		say "$n: lewbox node add --cluster node-1"
 		lb "$n" node add "$n" --cluster node-1

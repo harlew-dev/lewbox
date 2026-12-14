@@ -50,44 +50,45 @@ INSERT INTO clusters (id, slug, name, admin_url, endpoint_url, runtime, admin_to
                       archive_local_retention, archive_snapshot_name,
                       docker_timeout, max_sandbox_cpu, max_sandbox_memory_mb,
                       max_sandbox_disk_gb, idle_stop_minutes, destroy_if_idle_for, max_age,
-                      firecracker_vm_slots, block_private_egress,
+                      firecracker_vm_slots, firecracker_handshake_timeout, block_private_egress,
                       checks, checked_at, created_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-RETURNING id, slug, name, admin_url, endpoint_url, runtime, admin_token_enc, admin_token_id, admin_token_last4, status, status_detail, version, checks, checked_at, created_at, synced_at, sync_error, domain, dns_profile_id, dns_records, storage_profile_id, stop_policy, archive_local_retention, archive_snapshot_name, docker_timeout, max_sandbox_cpu, max_sandbox_memory_mb, max_sandbox_disk_gb, idle_stop_minutes, destroy_if_idle_for, max_age, firecracker_vm_slots, block_private_egress
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+RETURNING id, slug, name, admin_url, endpoint_url, runtime, admin_token_enc, admin_token_id, admin_token_last4, status, status_detail, version, checks, checked_at, created_at, synced_at, sync_error, domain, dns_profile_id, dns_records, storage_profile_id, stop_policy, archive_local_retention, archive_snapshot_name, docker_timeout, max_sandbox_cpu, max_sandbox_memory_mb, max_sandbox_disk_gb, idle_stop_minutes, destroy_if_idle_for, max_age, firecracker_vm_slots, block_private_egress, firecracker_handshake_timeout
 `
 
 type CreateClusterParams struct {
-	ID                    string
-	Slug                  string
-	Name                  string
-	AdminURL              string
-	EndpointURL           string
-	Runtime               string
-	AdminTokenEnc         []byte
-	AdminTokenID          string
-	AdminTokenLast4       string
-	Status                string
-	StatusDetail          string
-	Version               string
-	Domain                string
-	DnsProfileID          sql.NullString
-	DnsRecords            string
-	StorageProfileID      sql.NullString
-	StopPolicy            string
-	ArchiveLocalRetention string
-	ArchiveSnapshotName   string
-	DockerTimeout         string
-	MaxSandboxCpu         sql.NullFloat64
-	MaxSandboxMemoryMb    sql.NullInt64
-	MaxSandboxDiskGb      sql.NullInt64
-	IdleStopMinutes       sql.NullInt64
-	DestroyIfIdleFor      sql.NullString
-	MaxAge                sql.NullString
-	FirecrackerVmSlots    sql.NullInt64
-	BlockPrivateEgress    int64
-	Checks                string
-	CheckedAt             sql.NullTime
-	CreatedAt             time.Time
+	ID                          string
+	Slug                        string
+	Name                        string
+	AdminURL                    string
+	EndpointURL                 string
+	Runtime                     string
+	AdminTokenEnc               []byte
+	AdminTokenID                string
+	AdminTokenLast4             string
+	Status                      string
+	StatusDetail                string
+	Version                     string
+	Domain                      string
+	DnsProfileID                sql.NullString
+	DnsRecords                  string
+	StorageProfileID            sql.NullString
+	StopPolicy                  string
+	ArchiveLocalRetention       string
+	ArchiveSnapshotName         string
+	DockerTimeout               string
+	MaxSandboxCpu               sql.NullFloat64
+	MaxSandboxMemoryMb          sql.NullInt64
+	MaxSandboxDiskGb            sql.NullInt64
+	IdleStopMinutes             sql.NullInt64
+	DestroyIfIdleFor            sql.NullString
+	MaxAge                      sql.NullString
+	FirecrackerVmSlots          sql.NullInt64
+	FirecrackerHandshakeTimeout sql.NullString
+	BlockPrivateEgress          int64
+	Checks                      string
+	CheckedAt                   sql.NullTime
+	CreatedAt                   time.Time
 }
 
 func (q *Queries) CreateCluster(ctx context.Context, arg CreateClusterParams) (Cluster, error) {
@@ -119,6 +120,7 @@ func (q *Queries) CreateCluster(ctx context.Context, arg CreateClusterParams) (C
 		arg.DestroyIfIdleFor,
 		arg.MaxAge,
 		arg.FirecrackerVmSlots,
+		arg.FirecrackerHandshakeTimeout,
 		arg.BlockPrivateEgress,
 		arg.Checks,
 		arg.CheckedAt,
@@ -159,6 +161,7 @@ func (q *Queries) CreateCluster(ctx context.Context, arg CreateClusterParams) (C
 		&i.MaxAge,
 		&i.FirecrackerVmSlots,
 		&i.BlockPrivateEgress,
+		&i.FirecrackerHandshakeTimeout,
 	)
 	return i, err
 }
@@ -176,7 +179,7 @@ func (q *Queries) DeleteCluster(ctx context.Context, id string) (int64, error) {
 }
 
 const getClusterByID = `-- name: GetClusterByID :one
-SELECT id, slug, name, admin_url, endpoint_url, runtime, admin_token_enc, admin_token_id, admin_token_last4, status, status_detail, version, checks, checked_at, created_at, synced_at, sync_error, domain, dns_profile_id, dns_records, storage_profile_id, stop_policy, archive_local_retention, archive_snapshot_name, docker_timeout, max_sandbox_cpu, max_sandbox_memory_mb, max_sandbox_disk_gb, idle_stop_minutes, destroy_if_idle_for, max_age, firecracker_vm_slots, block_private_egress FROM clusters WHERE id = ?
+SELECT id, slug, name, admin_url, endpoint_url, runtime, admin_token_enc, admin_token_id, admin_token_last4, status, status_detail, version, checks, checked_at, created_at, synced_at, sync_error, domain, dns_profile_id, dns_records, storage_profile_id, stop_policy, archive_local_retention, archive_snapshot_name, docker_timeout, max_sandbox_cpu, max_sandbox_memory_mb, max_sandbox_disk_gb, idle_stop_minutes, destroy_if_idle_for, max_age, firecracker_vm_slots, block_private_egress, firecracker_handshake_timeout FROM clusters WHERE id = ?
 `
 
 func (q *Queries) GetClusterByID(ctx context.Context, id string) (Cluster, error) {
@@ -216,12 +219,13 @@ func (q *Queries) GetClusterByID(ctx context.Context, id string) (Cluster, error
 		&i.MaxAge,
 		&i.FirecrackerVmSlots,
 		&i.BlockPrivateEgress,
+		&i.FirecrackerHandshakeTimeout,
 	)
 	return i, err
 }
 
 const getClusterBySlug = `-- name: GetClusterBySlug :one
-SELECT id, slug, name, admin_url, endpoint_url, runtime, admin_token_enc, admin_token_id, admin_token_last4, status, status_detail, version, checks, checked_at, created_at, synced_at, sync_error, domain, dns_profile_id, dns_records, storage_profile_id, stop_policy, archive_local_retention, archive_snapshot_name, docker_timeout, max_sandbox_cpu, max_sandbox_memory_mb, max_sandbox_disk_gb, idle_stop_minutes, destroy_if_idle_for, max_age, firecracker_vm_slots, block_private_egress FROM clusters WHERE slug = ?
+SELECT id, slug, name, admin_url, endpoint_url, runtime, admin_token_enc, admin_token_id, admin_token_last4, status, status_detail, version, checks, checked_at, created_at, synced_at, sync_error, domain, dns_profile_id, dns_records, storage_profile_id, stop_policy, archive_local_retention, archive_snapshot_name, docker_timeout, max_sandbox_cpu, max_sandbox_memory_mb, max_sandbox_disk_gb, idle_stop_minutes, destroy_if_idle_for, max_age, firecracker_vm_slots, block_private_egress, firecracker_handshake_timeout FROM clusters WHERE slug = ?
 `
 
 func (q *Queries) GetClusterBySlug(ctx context.Context, slug string) (Cluster, error) {
@@ -261,12 +265,13 @@ func (q *Queries) GetClusterBySlug(ctx context.Context, slug string) (Cluster, e
 		&i.MaxAge,
 		&i.FirecrackerVmSlots,
 		&i.BlockPrivateEgress,
+		&i.FirecrackerHandshakeTimeout,
 	)
 	return i, err
 }
 
 const listClusters = `-- name: ListClusters :many
-SELECT id, slug, name, admin_url, endpoint_url, runtime, admin_token_enc, admin_token_id, admin_token_last4, status, status_detail, version, checks, checked_at, created_at, synced_at, sync_error, domain, dns_profile_id, dns_records, storage_profile_id, stop_policy, archive_local_retention, archive_snapshot_name, docker_timeout, max_sandbox_cpu, max_sandbox_memory_mb, max_sandbox_disk_gb, idle_stop_minutes, destroy_if_idle_for, max_age, firecracker_vm_slots, block_private_egress FROM clusters ORDER BY slug
+SELECT id, slug, name, admin_url, endpoint_url, runtime, admin_token_enc, admin_token_id, admin_token_last4, status, status_detail, version, checks, checked_at, created_at, synced_at, sync_error, domain, dns_profile_id, dns_records, storage_profile_id, stop_policy, archive_local_retention, archive_snapshot_name, docker_timeout, max_sandbox_cpu, max_sandbox_memory_mb, max_sandbox_disk_gb, idle_stop_minutes, destroy_if_idle_for, max_age, firecracker_vm_slots, block_private_egress, firecracker_handshake_timeout FROM clusters ORDER BY slug
 `
 
 func (q *Queries) ListClusters(ctx context.Context) ([]Cluster, error) {
@@ -312,6 +317,7 @@ func (q *Queries) ListClusters(ctx context.Context) ([]Cluster, error) {
 			&i.MaxAge,
 			&i.FirecrackerVmSlots,
 			&i.BlockPrivateEgress,
+			&i.FirecrackerHandshakeTimeout,
 		); err != nil {
 			return nil, err
 		}
@@ -410,29 +416,30 @@ SET domain = ?, dns_profile_id = ?, dns_records = ?, storage_profile_id = ?, sto
     archive_local_retention = ?, archive_snapshot_name = ?,
     docker_timeout = ?, max_sandbox_cpu = ?, max_sandbox_memory_mb = ?,
     max_sandbox_disk_gb = ?, idle_stop_minutes = ?, destroy_if_idle_for = ?, max_age = ?,
-    firecracker_vm_slots = ?, block_private_egress = ?
+    firecracker_vm_slots = ?, firecracker_handshake_timeout = ?, block_private_egress = ?
 WHERE id = ?
-RETURNING id, slug, name, admin_url, endpoint_url, runtime, admin_token_enc, admin_token_id, admin_token_last4, status, status_detail, version, checks, checked_at, created_at, synced_at, sync_error, domain, dns_profile_id, dns_records, storage_profile_id, stop_policy, archive_local_retention, archive_snapshot_name, docker_timeout, max_sandbox_cpu, max_sandbox_memory_mb, max_sandbox_disk_gb, idle_stop_minutes, destroy_if_idle_for, max_age, firecracker_vm_slots, block_private_egress
+RETURNING id, slug, name, admin_url, endpoint_url, runtime, admin_token_enc, admin_token_id, admin_token_last4, status, status_detail, version, checks, checked_at, created_at, synced_at, sync_error, domain, dns_profile_id, dns_records, storage_profile_id, stop_policy, archive_local_retention, archive_snapshot_name, docker_timeout, max_sandbox_cpu, max_sandbox_memory_mb, max_sandbox_disk_gb, idle_stop_minutes, destroy_if_idle_for, max_age, firecracker_vm_slots, block_private_egress, firecracker_handshake_timeout
 `
 
 type UpdateClusterSettingsParams struct {
-	Domain                string
-	DnsProfileID          sql.NullString
-	DnsRecords            string
-	StorageProfileID      sql.NullString
-	StopPolicy            string
-	ArchiveLocalRetention string
-	ArchiveSnapshotName   string
-	DockerTimeout         string
-	MaxSandboxCpu         sql.NullFloat64
-	MaxSandboxMemoryMb    sql.NullInt64
-	MaxSandboxDiskGb      sql.NullInt64
-	IdleStopMinutes       sql.NullInt64
-	DestroyIfIdleFor      sql.NullString
-	MaxAge                sql.NullString
-	FirecrackerVmSlots    sql.NullInt64
-	BlockPrivateEgress    int64
-	ID                    string
+	Domain                      string
+	DnsProfileID                sql.NullString
+	DnsRecords                  string
+	StorageProfileID            sql.NullString
+	StopPolicy                  string
+	ArchiveLocalRetention       string
+	ArchiveSnapshotName         string
+	DockerTimeout               string
+	MaxSandboxCpu               sql.NullFloat64
+	MaxSandboxMemoryMb          sql.NullInt64
+	MaxSandboxDiskGb            sql.NullInt64
+	IdleStopMinutes             sql.NullInt64
+	DestroyIfIdleFor            sql.NullString
+	MaxAge                      sql.NullString
+	FirecrackerVmSlots          sql.NullInt64
+	FirecrackerHandshakeTimeout sql.NullString
+	BlockPrivateEgress          int64
+	ID                          string
 }
 
 func (q *Queries) UpdateClusterSettings(ctx context.Context, arg UpdateClusterSettingsParams) (Cluster, error) {
@@ -452,6 +459,7 @@ func (q *Queries) UpdateClusterSettings(ctx context.Context, arg UpdateClusterSe
 		arg.DestroyIfIdleFor,
 		arg.MaxAge,
 		arg.FirecrackerVmSlots,
+		arg.FirecrackerHandshakeTimeout,
 		arg.BlockPrivateEgress,
 		arg.ID,
 	)
@@ -490,6 +498,7 @@ func (q *Queries) UpdateClusterSettings(ctx context.Context, arg UpdateClusterSe
 		&i.MaxAge,
 		&i.FirecrackerVmSlots,
 		&i.BlockPrivateEgress,
+		&i.FirecrackerHandshakeTimeout,
 	)
 	return i, err
 }

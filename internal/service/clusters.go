@@ -113,6 +113,9 @@ type AddClusterRequest struct {
 	DestroyIfIdleFor   string   `json:"destroy_if_idle_for"`
 	MaxAge             string   `json:"max_age"`
 	FirecrackerVMSlots *int64   `json:"firecracker_vm_slots"`
+	// FirecrackerHandshakeTimeout is SB_FIRECRACKER_HANDSHAKE_TIMEOUT,
+	// Firecracker clusters only; empty uses AerolVM's default.
+	FirecrackerHandshakeTimeout string `json:"firecracker_handshake_timeout"`
 	// BlockPrivateEgress keeps sandboxes off private networks; null or
 	// absent means on.
 	BlockPrivateEgress *bool  `json:"block_private_egress"`
@@ -146,6 +149,8 @@ type UpdateClusterRequest struct {
 	DestroyIfIdleFor   Optional[string]  `json:"destroy_if_idle_for,omitempty"`
 	MaxAge             Optional[string]  `json:"max_age,omitempty"`
 	FirecrackerVMSlots Optional[int64]   `json:"firecracker_vm_slots,omitempty"`
+	// FirecrackerHandshakeTimeout is SB_FIRECRACKER_HANDSHAKE_TIMEOUT.
+	FirecrackerHandshakeTimeout Optional[string] `json:"firecracker_handshake_timeout,omitempty"`
 	// BlockPrivateEgress turns the private-network guard on or off; null
 	// puts it back to its default, on.
 	BlockPrivateEgress Optional[bool] `json:"block_private_egress,omitempty"`
@@ -202,6 +207,9 @@ func (r UpdateClusterRequest) MarshalJSON() ([]byte, error) {
 	}
 	if r.FirecrackerVMSlots.Set {
 		fields["firecracker_vm_slots"] = r.FirecrackerVMSlots
+	}
+	if r.FirecrackerHandshakeTimeout.Set {
+		fields["firecracker_handshake_timeout"] = r.FirecrackerHandshakeTimeout
 	}
 	if r.BlockPrivateEgress.Set {
 		fields["block_private_egress"] = r.BlockPrivateEgress
@@ -347,40 +355,41 @@ func (s *Service) AddCluster(ctx context.Context, req AddClusterRequest) (Cluste
 	now := s.now()
 	var row db.Cluster
 	err = s.withTx(ctx, func(ctx context.Context) error {
-		dockerTimeout, maxCPU, maxMemory, maxDisk, idleStop, destroyIfIdle, maxAge, vmSlots, blockPrivate := advancedParams(advanced)
+		dockerTimeout, maxCPU, maxMemory, maxDisk, idleStop, destroyIfIdle, maxAge, vmSlots, handshakeTimeout, blockPrivate := advancedParams(advanced)
 		var err error
 		row, err = s.queries(ctx).CreateCluster(ctx, db.CreateClusterParams{
-			ID:                    uuid.NewV7().String(),
-			Slug:                  slug,
-			Name:                  name,
-			AdminURL:              adminURL,
-			EndpointURL:           endpointURL,
-			Runtime:               runtime,
-			AdminTokenEnc:         sealed,
-			AdminTokenID:          result.principalID,
-			AdminTokenLast4:       last4(token),
-			Status:                status,
-			StatusDetail:          detail,
-			Version:               result.version,
-			Domain:                domain,
-			DnsProfileID:          nullProfileID(profile),
-			DnsRecords:            dnsRecords,
-			StorageProfileID:      nullStorageProfileID(storageProfile),
-			StopPolicy:            stopPolicy,
-			ArchiveLocalRetention: retention,
-			ArchiveSnapshotName:   snapshotName,
-			DockerTimeout:         dockerTimeout,
-			MaxSandboxCpu:         maxCPU,
-			MaxSandboxMemoryMb:    maxMemory,
-			MaxSandboxDiskGb:      maxDisk,
-			IdleStopMinutes:       idleStop,
-			DestroyIfIdleFor:      destroyIfIdle,
-			MaxAge:                maxAge,
-			FirecrackerVmSlots:    vmSlots,
-			BlockPrivateEgress:    blockPrivate,
-			Checks:                encodeChecks(checks),
-			CheckedAt:             sql.NullTime{Time: now, Valid: true},
-			CreatedAt:             now,
+			ID:                          uuid.NewV7().String(),
+			Slug:                        slug,
+			Name:                        name,
+			AdminURL:                    adminURL,
+			EndpointURL:                 endpointURL,
+			Runtime:                     runtime,
+			AdminTokenEnc:               sealed,
+			AdminTokenID:                result.principalID,
+			AdminTokenLast4:             last4(token),
+			Status:                      status,
+			StatusDetail:                detail,
+			Version:                     result.version,
+			Domain:                      domain,
+			DnsProfileID:                nullProfileID(profile),
+			DnsRecords:                  dnsRecords,
+			StorageProfileID:            nullStorageProfileID(storageProfile),
+			StopPolicy:                  stopPolicy,
+			ArchiveLocalRetention:       retention,
+			ArchiveSnapshotName:         snapshotName,
+			DockerTimeout:               dockerTimeout,
+			MaxSandboxCpu:               maxCPU,
+			MaxSandboxMemoryMb:          maxMemory,
+			MaxSandboxDiskGb:            maxDisk,
+			IdleStopMinutes:             idleStop,
+			DestroyIfIdleFor:            destroyIfIdle,
+			MaxAge:                      maxAge,
+			FirecrackerVmSlots:          vmSlots,
+			FirecrackerHandshakeTimeout: handshakeTimeout,
+			BlockPrivateEgress:          blockPrivate,
+			Checks:                      encodeChecks(checks),
+			CheckedAt:                   sql.NullTime{Time: now, Valid: true},
+			CreatedAt:                   now,
 		})
 		if db.IsUniqueViolation(err) {
 			return conflict("a cluster with slug %q already exists", slug)
@@ -478,8 +487,8 @@ func (s *Service) UpdateCluster(ctx context.Context, ref string, req UpdateClust
 		req.ArchiveLocalRetention == nil && req.ArchiveSnapshotName == nil &&
 		!req.DockerTimeout.Set && !req.MaxSandboxCPU.Set && !req.MaxSandboxMemoryMB.Set &&
 		!req.MaxSandboxDiskGB.Set && !req.IdleStopMinutes.Set && !req.DestroyIfIdleFor.Set &&
-		!req.MaxAge.Set && !req.FirecrackerVMSlots.Set && !req.BlockPrivateEgress.Set &&
-		req.AdminToken == nil {
+		!req.MaxAge.Set && !req.FirecrackerVMSlots.Set && !req.FirecrackerHandshakeTimeout.Set &&
+		!req.BlockPrivateEgress.Set && req.AdminToken == nil {
 		return ClusterDetail{}, invalid("nothing to change: set domain, dns_profile, dns_records, storage_profile, stop_policy, archive_local_retention, archive_snapshot_name, admin_token or an advanced setting")
 	}
 	row, err := s.findCluster(ctx, ref)
@@ -588,6 +597,9 @@ func (s *Service) UpdateCluster(ctx context.Context, ref string, req UpdateClust
 	if req.FirecrackerVMSlots.Set {
 		advanced.FirecrackerVMSlots = req.FirecrackerVMSlots.Value
 	}
+	if req.FirecrackerHandshakeTimeout.Set {
+		advanced.FirecrackerHandshakeTimeout = optionalStringValue(req.FirecrackerHandshakeTimeout)
+	}
 	if req.BlockPrivateEgress.Set {
 		advanced.BlockPrivateEgress = req.BlockPrivateEgress.Value == nil || *req.BlockPrivateEgress.Value
 	}
@@ -607,26 +619,27 @@ func (s *Service) UpdateCluster(ctx context.Context, ref string, req UpdateClust
 
 	var updated db.Cluster
 	err = s.withTx(ctx, func(ctx context.Context) error {
-		dockerTimeout, maxCPU, maxMemory, maxDisk, idleStop, destroyIfIdle, maxAge, vmSlots, blockPrivate := advancedParams(advanced)
+		dockerTimeout, maxCPU, maxMemory, maxDisk, idleStop, destroyIfIdle, maxAge, vmSlots, handshakeTimeout, blockPrivate := advancedParams(advanced)
 		var err error
 		updated, err = s.queries(ctx).UpdateClusterSettings(ctx, db.UpdateClusterSettingsParams{
-			Domain:                domain,
-			DnsProfileID:          profileID,
-			DnsRecords:            records,
-			StorageProfileID:      storageID,
-			StopPolicy:            stopPolicy,
-			ArchiveLocalRetention: retention,
-			ArchiveSnapshotName:   snapshotName,
-			DockerTimeout:         dockerTimeout,
-			MaxSandboxCpu:         maxCPU,
-			MaxSandboxMemoryMb:    maxMemory,
-			MaxSandboxDiskGb:      maxDisk,
-			IdleStopMinutes:       idleStop,
-			DestroyIfIdleFor:      destroyIfIdle,
-			MaxAge:                maxAge,
-			FirecrackerVmSlots:    vmSlots,
-			BlockPrivateEgress:    blockPrivate,
-			ID:                    row.ID,
+			Domain:                      domain,
+			DnsProfileID:                profileID,
+			DnsRecords:                  records,
+			StorageProfileID:            storageID,
+			StopPolicy:                  stopPolicy,
+			ArchiveLocalRetention:       retention,
+			ArchiveSnapshotName:         snapshotName,
+			DockerTimeout:               dockerTimeout,
+			MaxSandboxCpu:               maxCPU,
+			MaxSandboxMemoryMb:          maxMemory,
+			MaxSandboxDiskGb:            maxDisk,
+			IdleStopMinutes:             idleStop,
+			DestroyIfIdleFor:            destroyIfIdle,
+			MaxAge:                      maxAge,
+			FirecrackerVmSlots:          vmSlots,
+			FirecrackerHandshakeTimeout: handshakeTimeout,
+			BlockPrivateEgress:          blockPrivate,
+			ID:                          row.ID,
 		})
 		if err != nil {
 			return fmt.Errorf("update cluster: %w", err)

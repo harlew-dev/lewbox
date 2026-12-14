@@ -299,15 +299,16 @@ func defaultNodeFiles(state machine.State) machine.NodeFiles {
 // package, which must not import service.
 func machineAdvanced(a service.AdvancedSettings) machine.AdvancedSettings {
 	return machine.AdvancedSettings{
-		DockerTimeout:      a.DockerTimeout,
-		MaxSandboxCPU:      a.MaxSandboxCPU,
-		MaxSandboxMemoryMB: a.MaxSandboxMemoryMB,
-		MaxSandboxDiskGB:   a.MaxSandboxDiskGB,
-		IdleStopMinutes:    a.IdleStopMinutes,
-		DestroyIfIdleFor:   a.DestroyIfIdleFor,
-		MaxAge:             a.MaxAge,
-		FirecrackerVMSlots: a.FirecrackerVMSlots,
-		BlockPrivateEgress: a.BlockPrivateEgress,
+		DockerTimeout:               a.DockerTimeout,
+		MaxSandboxCPU:               a.MaxSandboxCPU,
+		MaxSandboxMemoryMB:          a.MaxSandboxMemoryMB,
+		MaxSandboxDiskGB:            a.MaxSandboxDiskGB,
+		IdleStopMinutes:             a.IdleStopMinutes,
+		DestroyIfIdleFor:            a.DestroyIfIdleFor,
+		MaxAge:                      a.MaxAge,
+		FirecrackerVMSlots:          a.FirecrackerVMSlots,
+		FirecrackerHandshakeTimeout: a.FirecrackerHandshakeTimeout,
+		BlockPrivateEgress:          a.BlockPrivateEgress,
 	}
 }
 

@@ -108,7 +108,8 @@ export function ArchiveOptions({
 // message. Other fields keep the general error notice.
 const advancedFieldNames = new Set<string>([
   'docker_timeout', 'max_sandbox_cpu', 'max_sandbox_memory_mb', 'max_sandbox_disk_gb',
-  'idle_stop_minutes', 'destroy_if_idle_for', 'max_age', 'firecracker_vm_slots', 'block_private_egress',
+  'idle_stop_minutes', 'destroy_if_idle_for', 'max_age', 'firecracker_vm_slots',
+  'firecracker_handshake_timeout', 'block_private_egress',
 ])
 
 export function advancedFieldError(failure: unknown): { field: keyof AdvancedForm; message: string } | null {
@@ -129,6 +130,7 @@ export function advancedFormFromCluster(cluster: api.Cluster): AdvancedForm {
     destroy_if_idle_for: cluster.destroy_if_idle_for ?? '',
     max_age: cluster.max_age ?? '',
     firecracker_vm_slots: numberText(cluster.firecracker_vm_slots),
+    firecracker_handshake_timeout: cluster.firecracker_handshake_timeout ?? '',
     block_private_egress: cluster.block_private_egress ? 'on' : 'off',
   }
 }
@@ -138,7 +140,7 @@ const trimmed = (value: string) => value.trim()
 // advancedChanges sends only what changed; an emptied field clears it.
 export function advancedChanges(form: AdvancedForm, cluster: api.Cluster): api.ClusterUpdate {
   const changes: api.ClusterUpdate = {}
-  const text = (field: 'docker_timeout' | 'destroy_if_idle_for' | 'max_age') => {
+  const text = (field: 'docker_timeout' | 'destroy_if_idle_for' | 'max_age' | 'firecracker_handshake_timeout') => {
     const value = trimmed(form[field])
     const current = cluster[field] ?? ''
     if (value !== current) changes[field] = value === '' ? null : value
@@ -162,7 +164,10 @@ export function advancedChanges(form: AdvancedForm, cluster: api.Cluster): api.C
   number('idle_stop_minutes')
   text('destroy_if_idle_for')
   text('max_age')
-  if (cluster.runtime === 'firecracker') number('firecracker_vm_slots')
+  if (cluster.runtime === 'firecracker') {
+    number('firecracker_vm_slots')
+    text('firecracker_handshake_timeout')
+  }
   const block = form.block_private_egress === 'on'
   if (block !== cluster.block_private_egress) changes.block_private_egress = block
   return changes
@@ -180,6 +185,7 @@ export function advancedCreateInput(form: AdvancedForm, runtime: string) {
     destroy_if_idle_for?: string
     max_age?: string
     firecracker_vm_slots?: number
+    firecracker_handshake_timeout?: string
     block_private_egress?: boolean
   } = {}
   if (trimmed(form.docker_timeout) !== '') input.docker_timeout = trimmed(form.docker_timeout)
@@ -195,7 +201,12 @@ export function advancedCreateInput(form: AdvancedForm, runtime: string) {
   number('idle_stop_minutes')
   if (trimmed(form.destroy_if_idle_for) !== '') input.destroy_if_idle_for = trimmed(form.destroy_if_idle_for)
   if (trimmed(form.max_age) !== '') input.max_age = trimmed(form.max_age)
-  if (runtime === 'firecracker') number('firecracker_vm_slots')
+  if (runtime === 'firecracker') {
+    number('firecracker_vm_slots')
+    if (trimmed(form.firecracker_handshake_timeout) !== '') {
+      input.firecracker_handshake_timeout = trimmed(form.firecracker_handshake_timeout)
+    }
+  }
   if (form.block_private_egress === 'off') input.block_private_egress = false
   return input
 }
@@ -343,6 +354,25 @@ export function AdvancedFields({
           )}
         </Field>
       )}
+      {runtime === 'firecracker' && (
+        <Field disabled={disabled}>
+          <Label>Firecracker boot wait</Label>
+          <Input
+            value={form.firecracker_handshake_timeout}
+            placeholder="5s (AerolVM default)"
+            invalid={errors?.firecracker_handshake_timeout !== undefined}
+            onChange={(event) => onChange('firecracker_handshake_timeout', event.currentTarget.value)}
+          />
+          {errors?.firecracker_handshake_timeout ? (
+            <ErrorMessage>{errors.firecracker_handshake_timeout}</ErrorMessage>
+          ) : (
+            <Description>
+              How long a new Firecracker sandbox waits for its guest agent, 1s–2m. Default 5s; raise it on a
+              nested-KVM host.
+            </Description>
+          )}
+        </Field>
+      )}
       <div className="sm:col-span-2">
         <Checkbox
           checked={form.block_private_egress === 'on'}
@@ -442,6 +472,10 @@ export function ClusterSettings({
           <>
             <DescriptionTerm>Firecracker VM slots</DescriptionTerm>
             <DescriptionDetails>{cluster.firecracker_vm_slots ?? '256 (default)'}</DescriptionDetails>
+            <DescriptionTerm>Firecracker boot wait</DescriptionTerm>
+            <DescriptionDetails>
+              {cluster.firecracker_handshake_timeout || '5s (AerolVM default)'}
+            </DescriptionDetails>
           </>
         )}
         <DescriptionTerm>Private networks</DescriptionTerm>

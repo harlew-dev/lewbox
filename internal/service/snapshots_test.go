@@ -10,6 +10,7 @@ import (
 	"uuid"
 
 	"github.com/harlew-dev/lewbox/internal/aerolvm"
+	"github.com/harlew-dev/lewbox/internal/aerolvm/aerolvmtest"
 )
 
 // pointAtFake makes the fixture's single node answer at the fake's address,
@@ -224,6 +225,156 @@ func TestListSnapshotsMergesNodesAndCaches(t *testing.T) {
 	}
 	if tokens := first.Tokens(); tokens[1].Role != "viewer" || tokens[1].Team != org.Team {
 		t.Errorf("viewer token = %+v", tokens[1])
+	}
+}
+
+// clusterListFakes returns two fake nodes that model an AerolVM v0.7.11
+// cluster: either answers GET /v1/snapshots for both, and GET or DELETE of one
+// name is routed to the node holding it.
+func clusterListFakes(t *testing.T) (*aerolvmtest.Server, *aerolvmtest.Server) {
+	t.Helper()
+	first := newClusterFake(t)
+	second := newClusterFake(t)
+	members := []aerolvm.Member{
+		{NodeID: "node-a", NodeName: "node-a", APIURL: first.URL(), Alive: true, Role: "mixed", Version: "v0.7.11", Capacity: aerolvm.Capacity{SupportedRuntimes: []string{"docker"}}},
+		{NodeID: "node-b", NodeName: "node-b", APIURL: second.URL(), Alive: true, Role: "mixed", Version: "v0.7.11", Capacity: aerolvm.Capacity{SupportedRuntimes: []string{"docker"}}},
+	}
+	first.SetMembers(members)
+	second.SetMembers(members)
+	first.SetClusterSnapshotPeers(second)
+	second.SetClusterSnapshotPeers(first)
+	return first, second
+}
+
+// newClusterListFixture registers one v0.7.11 cluster with a workspace, so its
+// snapshots are listed cluster-wide.
+func newClusterListFixture(t *testing.T, opts ...Option) (*Service, context.Context, Organization, *aerolvmtest.Server, *aerolvmtest.Server) {
+	t.Helper()
+	s := newClusterService(t, opts...)
+	createUser(t, s, "root@example.com", true)
+	root := userCtx(t, s, "root@example.com")
+	first, second := clusterListFakes(t)
+	addTestCluster(t, s, first, "eu-west")
+	org, err := s.CreateOrganization(root, CreateOrganizationRequest{Slug: "acme"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.SetSubscription(root, org.Slug, "eu-west", SetSubscriptionRequest{Plan: "free"}); err != nil {
+		t.Fatal(err)
+	}
+	return s, root, org, first, second
+}
+
+// TestListSnapshotsClusterList covers a v0.7.11+ region: one node answers for
+// every node, the rows do not name a node, and the other node is not asked.
+func TestListSnapshotsClusterList(t *testing.T) {
+	s, root, org, first, second := newClusterListFixture(t)
+	first.AddSnapshot(org.Team, testSnapshot("ckpt-a"))
+	second.AddSnapshot(org.Team, testSnapshot("ckpt-b"))
+	first.AddSnapshot(org.Team, testSnapshot("archive-sb-1"))
+
+	list, err := s.ListSnapshots(root, ListSnapshotsRequest{Org: "acme"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list.Data) != 2 || list.Data[0].Name != "ckpt-a" || list.Data[1].Name != "ckpt-b" {
+		t.Fatalf("cluster list = %+v", list.Data)
+	}
+	for _, snapshot := range list.Data {
+		if snapshot.Node != nil {
+			t.Errorf("a cluster-list row names a node: %+v", snapshot)
+		}
+	}
+	if len(list.PartialNodes) != 0 {
+		t.Errorf("partial nodes = %v", list.PartialNodes)
+	}
+	if len(first.Tokens()) != 1 {
+		t.Errorf("the cluster list minted %d tokens on node-a, want 1", len(first.Tokens()))
+	}
+	if len(second.Tokens()) != 0 {
+		t.Errorf("the second node was asked too: %+v", second.Tokens())
+	}
+
+	// The summary groups them under a null node, as it does for archives.
+	list, err = s.ListSnapshots(root, ListSnapshotsRequest{Org: "acme", Summary: "include"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list.Summary.ByNode) != 1 || list.Summary.ByNode[0].Node != nil || list.Summary.ByNode[0].Count != 2 {
+		t.Errorf("summary by node = %+v", list.Summary.ByNode)
+	}
+}
+
+// TestListSnapshotsClusterListFallsBack covers one v0.7.11 node failing the
+// list: the next one that runs v0.7.11 is asked.
+func TestListSnapshotsClusterListFallsBack(t *testing.T) {
+	now := time.Date(2026, 11, 12, 12, 0, 0, 0, time.UTC)
+	s, root, org, first, second := newClusterListFixture(t, WithClock(func() time.Time { return now }))
+	second.AddSnapshot(org.Team, testSnapshot("ckpt-b"))
+
+	// The first list mints the viewer token on the admin node; let the other
+	// node accept it, as AerolVM replicates tokens.
+	if _, err := s.ListSnapshots(root, ListSnapshotsRequest{Org: "acme"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, token := range first.Tokens() {
+		second.AcceptToken(token)
+	}
+	now = now.Add(31 * time.Second)
+	first.FailNext("/v1/snapshots", 500, "", 1)
+
+	list, err := s.ListSnapshots(root, ListSnapshotsRequest{Org: "acme"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list.Data) != 1 || list.Data[0].Name != "ckpt-b" || list.Data[0].Node != nil {
+		t.Errorf("fallback list = %+v", list.Data)
+	}
+	if len(list.PartialNodes) != 0 {
+		t.Errorf("a node that answered through the next one is partial: %v", list.PartialNodes)
+	}
+}
+
+// TestListSnapshotsClusterListPartial covers a partial page on a v0.7.11+
+// region: it names the region, since a cluster row has no node.
+func TestListSnapshotsClusterListPartial(t *testing.T) {
+	s, root, org, first, _ := newClusterListFixture(t)
+	first.AddSnapshot(org.Team, testSnapshot("ckpt-a"))
+	first.SetSnapshotListPartial(true)
+
+	list, err := s.ListSnapshots(root, ListSnapshotsRequest{Org: "acme"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list.Data) != 1 || list.Data[0].Name != "ckpt-a" {
+		t.Errorf("partial cluster list = %+v", list.Data)
+	}
+	if len(list.PartialNodes) != 1 || list.PartialNodes[0] != "eu-west" {
+		t.Errorf("partial nodes = %v, want the region", list.PartialNodes)
+	}
+}
+
+// TestDeleteSnapshotClusterList covers a v0.7.11+ delete: one node takes the
+// delete and AerolVM routes it to the holder.
+func TestDeleteSnapshotClusterList(t *testing.T) {
+	s, root, org, first, second := newClusterListFixture(t)
+	second.AddSnapshot(org.Team, testSnapshot("ckpt-b"))
+
+	out, err := s.DeleteSnapshot(root, "ckpt-b", RegionScope{Org: "acme", Region: "eu-west"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Name != "ckpt-b" || out.Region != "eu-west" || out.Node != nil {
+		t.Errorf("deleted snapshot = %+v", out)
+	}
+	if len(second.Snapshots(org.Team)) != 0 {
+		t.Errorf("snapshot left on node-b = %+v", second.Snapshots(org.Team))
+	}
+	if len(first.Revoked()) == 0 {
+		t.Error("the runner token was not revoked on the node that took the delete")
+	}
+	if list, err := s.ListSnapshots(root, ListSnapshotsRequest{Org: "acme"}); err != nil || len(list.Data) != 0 {
+		t.Errorf("list after delete = %+v, %v", list.Data, err)
 	}
 }
 
@@ -552,7 +703,7 @@ func TestSnapshotToken401Retries(t *testing.T) {
 		second.AcceptToken(token)
 	}()
 	s := newClusterService(t)
-	if _, err := s.listNodeSnapshots(context.Background(), second.URL(), snapshotToken{value: token.Token, minted: s.now()}); err != nil {
+	if _, _, err := s.listNodeSnapshots(context.Background(), second.URL(), snapshotToken{value: token.Token, minted: s.now()}); err != nil {
 		t.Fatalf("a fresh token's 401 was not retried: %v", err)
 	}
 }

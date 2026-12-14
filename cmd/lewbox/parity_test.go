@@ -360,11 +360,17 @@ func TestClusterSet(t *testing.T) {
 	fake.SetMembers([]aerolvm.Member{{
 		NodeID: "node-a", NodeName: "node-a", APIURL: fake.URL(), Alive: true,
 		PublicHost: "203.0.113.10", Role: "mixed", Version: "v0.7.0",
-		Capacity: aerolvm.Capacity{SupportedRuntimes: []string{"docker"}},
+		Capacity: aerolvm.Capacity{SupportedRuntimes: []string{"docker", "firecracker"}},
 	}})
 	if _, errOut, code := e.cliIn(token+"\n", "cluster", "add", "eu-west",
 		"--admin-url", fake.URL(), "--endpoint-url", fake.URL(), "--admin-token-stdin"); code != 0 {
 		t.Fatalf("cluster add: exit %d: %s", code, errOut)
+	}
+	// A Firecracker cluster for the Firecracker-only settings.
+	if _, errOut, code := e.cliIn(token+"\n", "cluster", "add", "fc",
+		"--admin-url", fake.URL(), "--endpoint-url", fake.URL(), "--runtime", "firecracker",
+		"--admin-token-stdin"); code != 0 {
+		t.Fatalf("firecracker cluster add: exit %d: %s", code, errOut)
 	}
 
 	out := e.same([]string{"cluster", "set", "eu-west", "--domain", "eu.example.com",
@@ -420,6 +426,20 @@ func TestClusterSet(t *testing.T) {
 	}
 	e.sameError([]string{"cluster", "set", "eu-west", "--max-sandbox-cpu", "0.5"},
 		"PATCH", "/v0/clusters/eu-west", `{"max_sandbox_cpu":0.5}`, 422)
+
+	// The Firecracker handshake timeout, through both entry points.
+	out = e.same([]string{"cluster", "set", "fc", "--firecracker-handshake-timeout", "30s"},
+		"PATCH", "/v0/clusters/fc", `{"firecracker_handshake_timeout":"30s"}`, 200)
+	if !strings.Contains(out, `"firecracker_handshake_timeout":"30s"`) {
+		t.Errorf("handshake timeout = %s", out)
+	}
+	out = e.same([]string{"cluster", "set", "fc", "--firecracker-handshake-timeout", "none"},
+		"PATCH", "/v0/clusters/fc", `{"firecracker_handshake_timeout":null}`, 200)
+	if !strings.Contains(out, `"firecracker_handshake_timeout":""`) {
+		t.Errorf("cleared handshake timeout = %s", out)
+	}
+	e.sameError([]string{"cluster", "set", "fc", "--firecracker-handshake-timeout", "500ms"},
+		"PATCH", "/v0/clusters/fc", `{"firecracker_handshake_timeout":"500ms"}`, 422)
 
 	// The private-network guard is on by default and can be turned off.
 	if !strings.Contains(out, `"block_private_egress":true`) {

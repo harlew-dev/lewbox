@@ -163,7 +163,9 @@ type CreateSandboxRequest struct {
 }
 
 // Snapshot is one entry of GET /v1/snapshots. AerolVM reports no owner and no
-// size, and lists only the snapshots of the node that answers.
+// size. On a cluster running v0.7.11 or later the list is cluster-wide and
+// name-ordered, so no entry names the node that holds it; an older node lists
+// only its own.
 type Snapshot struct {
 	Name             string    `json:"name"`
 	Image            string    `json:"image"`

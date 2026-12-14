@@ -18,6 +18,9 @@ export interface AdvancedSettings {
   destroy_if_idle_for: string
   max_age: string
   firecracker_vm_slots: number | null
+  // How long sandboxd waits for a new Firecracker VM's guest agent. Empty
+  // means AerolVM's default, 5s.
+  firecracker_handshake_timeout: string
   // Keeps sandboxes off private networks. On by default.
   block_private_egress: boolean
 }
@@ -181,5 +184,6 @@ export interface ClusterUpdate {
   destroy_if_idle_for?: string | null
   max_age?: string | null
   firecracker_vm_slots?: number | null
+  firecracker_handshake_timeout?: string | null
   block_private_egress?: boolean | null
 }

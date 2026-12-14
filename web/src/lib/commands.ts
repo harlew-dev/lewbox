@@ -77,6 +77,7 @@ export interface AdvancedForm {
   destroy_if_idle_for: string
   max_age: string
   firecracker_vm_slots: string
+  firecracker_handshake_timeout: string
   // On by default; 'off' lets sandboxes reach private networks.
   block_private_egress: 'on' | 'off'
 }
@@ -90,6 +91,7 @@ export const emptyAdvancedForm: AdvancedForm = {
   destroy_if_idle_for: '',
   max_age: '',
   firecracker_vm_slots: '',
+  firecracker_handshake_timeout: '',
   block_private_egress: 'on',
 }
 
@@ -102,6 +104,7 @@ export const ADVANCED_FIELDS: readonly (keyof AdvancedForm)[] = [
   'destroy_if_idle_for',
   'max_age',
   'firecracker_vm_slots',
+  'firecracker_handshake_timeout',
   'block_private_egress',
 ]
 
@@ -163,6 +166,13 @@ export function advancedProblems(
   ) {
     problems.firecracker_vm_slots = '256–1024, and only above the current value.'
   }
+  if (
+    runtime === 'firecracker' &&
+    text('firecracker_handshake_timeout') !== '' &&
+    !validDuration(text('firecracker_handshake_timeout'), 1 / 60, 2)
+  ) {
+    problems.firecracker_handshake_timeout = 'A duration from 1s to 2m, such as 30s.'
+  }
   return problems
 }
 
@@ -190,6 +200,11 @@ function advancedFlags(values: AdvancedForm, runtime: Runtime): string[] {
       values.firecracker_vm_slots,
       validNumber(values.firecracker_vm_slots, 256, 1024, true),
       'firecracker-vm-slots',
+    )
+    add(
+      values.firecracker_handshake_timeout,
+      validDuration(values.firecracker_handshake_timeout, 1 / 60, 2),
+      'firecracker-handshake-timeout',
     )
   }
   if (values.block_private_egress === 'off') parts.push('--block-private-egress=false')

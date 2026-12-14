@@ -34,12 +34,19 @@ const (
 	snapshotDeleteTries = 5
 	snapshotVerifyTries = 6
 	snapshotVerifyWait  = 1 * time.Second
+	// AerolVM v0.7.11 lists a team's snapshots from every node of a cluster
+	// when any node answers, name-ordered and paged, and routes GET and
+	// DELETE of one name to the node holding it. An older node lists only
+	// its own, so Lewbox asks every node there.
+	minClusterSnapshotVersion = "v0.7.11"
 )
 
 // Snapshot is a sandbox snapshot or an archived sandbox, owned by one
 // workspace's AerolVM team. Kind tells them apart; an archive is a snapshot of
 // a stopped sandbox that lives in a cluster's bucket. Organization and Node
-// are only included for instance admins, and an archive has no node.
+// are only included for instance admins: an archive has no node, and neither
+// does a snapshot listed by a v0.7.11+ cluster, whose list does not say which
+// node holds it.
 type Snapshot struct {
 	ID                    string               `json:"id"`
 	Kind                  string               `json:"kind"`
@@ -166,10 +173,11 @@ type snapshotTarget struct {
 	cluster db.Cluster
 }
 
-// ListSnapshots lists the snapshots of every workspace the caller may see, on
-// every node of each region. A node that does not answer is reported in
-// PartialNodes. Filtering, sorting and paging happen here, over the cached
-// merged list.
+// ListSnapshots lists the snapshots of every workspace the caller may see, in
+// each region: once through a v0.7.11+ node, which sees the whole cluster, or
+// node by node on an older one. A region that does not answer is reported in
+// PartialNodes, by node name or, on a v0.7.11+ cluster, by region slug.
+// Filtering, sorting and paging happen here, over the cached merged list.
 func (s *Service) ListSnapshots(ctx context.Context, req ListSnapshotsRequest) (SnapshotList, error) {
 	p, err := requirePrincipal(ctx)
 	if err != nil {
@@ -530,9 +538,10 @@ func (s *Service) DeleteSnapshot(ctx context.Context, name string, req RegionSco
 	if err != nil {
 		return Snapshot{}, err
 	}
-	// A snapshot is node-local, but more than one node can list the same
-	// name (a duplicated record, or a cluster that copied it). Delete it
-	// everywhere it is recorded, not just on the first node that answered.
+	// On an older cluster a snapshot is node-local, but more than one node
+	// can list the same name (a duplicated record, or one that copied it),
+	// so it is deleted everywhere it is recorded. A v0.7.11+ cluster lists
+	// it once and routes the delete itself.
 	type foundTarget struct {
 		target snapshotTarget
 		search snapshotSearch
@@ -555,7 +564,7 @@ func (s *Service) DeleteSnapshot(ctx context.Context, name string, req RegionSco
 		// Found nowhere, but a node we could not read might hold it. That is
 		// not "not found"; a down node must not make a delete lie.
 		if len(unreachable) > 0 {
-			return Snapshot{}, unavailable("snapshot %q was not found on the nodes that answered, and node(s) %s could not be checked", name, strings.Join(unreachable, ", "))
+			return Snapshot{}, unavailable("snapshot %q was not found on the nodes that answered, and %s could not be checked", name, strings.Join(unreachable, ", "))
 		}
 		return Snapshot{}, notFound("snapshot %q not found", name)
 	case 1:
@@ -565,22 +574,33 @@ func (s *Service) DeleteSnapshot(ctx context.Context, name string, req RegionSco
 	found := matches[0]
 	first := found.search.matches[0]
 
-	// Snapshots are node-local, so mint the token on each member that lists
-	// this one and delete it there. Minting on the member keeps the token
-	// valid locally; the retry inside deleteSnapshotOnNode covers the gap
-	// before a follower's own state machine applies the write.
+	// Snapshots are node-local on older clusters, so mint the token on each
+	// member that lists this one and delete it there. A v0.7.11+ cluster
+	// lists every node's snapshots once and routes the delete itself, so one
+	// node does the whole delete. Minting on a member keeps the token valid
+	// locally; the retry inside deleteSnapshotOnNode covers the gap before a
+	// follower's own state machine applies the write.
 	adminToken, err := s.clusterToken(found.target.cluster)
 	if err != nil {
 		return Snapshot{}, err
 	}
 	team := found.target.org.Team.String
-	for _, match := range found.search.matches {
-		if err := s.deleteSnapshotOnNode(ctx, found.target, match.node, adminToken, name); err != nil {
+	if found.search.cluster {
+		if err := s.deleteSnapshotOnNode(ctx, found.target, first.node, adminToken, name); err != nil {
 			return Snapshot{}, err
 		}
-	}
-	if err := s.verifySnapshotGone(ctx, found.target, name, found.search.answered); err != nil {
-		return Snapshot{}, err
+		if err := s.verifySnapshotGoneInCluster(ctx, found.target, name, first.node); err != nil {
+			return Snapshot{}, err
+		}
+	} else {
+		for _, match := range found.search.matches {
+			if err := s.deleteSnapshotOnNode(ctx, found.target, match.node, adminToken, name); err != nil {
+				return Snapshot{}, err
+			}
+		}
+		if err := s.verifySnapshotGone(ctx, found.target, name, found.search.answered); err != nil {
+			return Snapshot{}, err
+		}
 	}
 	s.snapshotMu.Lock()
 	delete(s.snapshotCache, snapshotKey{found.target.cluster.ID, team})
@@ -653,12 +673,13 @@ func (s *Service) snapshotTargetsFor(ctx context.Context, org *db.Organization, 
 	return targets, nil
 }
 
-// snapshotNode is one member's address, for reaching node-local snapshots.
-// Alive is false for a node Lewbox has marked down.
+// snapshotNode is one member's address and recorded version, for reaching its
+// snapshots. Alive is false for a node Lewbox has marked down.
 type snapshotNode struct {
-	name  string
-	url   string
-	alive bool
+	name    string
+	url     string
+	alive   bool
+	version string
 }
 
 // snapshotNodes lists the addresses snapshots can live at, from the members
@@ -671,15 +692,29 @@ func (s *Service) snapshotNodes(ctx context.Context, cluster db.Cluster) ([]snap
 	nodes := make([]snapshotNode, 0, len(rows))
 	for _, row := range rows {
 		nodes = append(nodes, snapshotNode{
-			name:  row.Name,
-			url:   row.URL,
-			alive: !row.Alive.Valid || row.Alive.Int64 != 0,
+			name:    row.Name,
+			url:     row.URL,
+			alive:   !row.Alive.Valid || row.Alive.Int64 != 0,
+			version: row.Version,
 		})
 	}
 	if len(nodes) == 0 {
-		nodes = append(nodes, snapshotNode{name: cluster.Slug, url: cluster.AdminURL, alive: true})
+		nodes = append(nodes, snapshotNode{name: cluster.Slug, url: cluster.AdminURL, alive: true, version: cluster.Version})
 	}
 	return nodes, nil
+}
+
+// clusterSnapshotNodes returns the alive members running an AerolVM that lists
+// snapshots cluster-wide. None means the region is read node by node, as on
+// older releases or when no version is known yet.
+func clusterSnapshotNodes(nodes []snapshotNode) []snapshotNode {
+	capable := make([]snapshotNode, 0, len(nodes))
+	for _, node := range nodes {
+		if node.alive && node.url != "" && versionAtLeast(node.version, minClusterSnapshotVersion) {
+			capable = append(capable, node)
+		}
+	}
+	return capable
 }
 
 // snapshotMatch is one snapshot record and the node that listed it.
@@ -690,18 +725,21 @@ type snapshotMatch struct {
 
 // snapshotSearch is what one find pass learned: the nodes that listed the
 // snapshot, the nodes that answered (for the post-delete check), and the nodes
-// that could not be checked.
+// that could not be checked. Cluster is true when the find used the cluster
+// list, where a row does not name its node.
 type snapshotSearch struct {
 	matches     []snapshotMatch
 	answered    []snapshotNode
 	unreachable []string
+	cluster     bool
 }
 
 // findSnapshotsOnNodes returns every node that lists the named snapshot. A
-// node Lewbox marked down, or one that failed to answer, is recorded as
-// unreachable instead of failing the find: a delete still succeeds on a node
-// that does list the snapshot, and only a find with no match on any reachable
-// node reports the unreachable ones.
+// v0.7.11+ region is listed once, through a node that sees the whole cluster;
+// an older one is read node by node. A node Lewbox marked down, or one that
+// failed to answer, is recorded as unreachable instead of failing the find: a
+// delete still succeeds on a node that does list the snapshot, and only a find
+// with no match on any reachable node reports the unreachable ones.
 func (s *Service) findSnapshotsOnNodes(ctx context.Context, target snapshotTarget, name string) (snapshotSearch, error) {
 	token, err := s.snapshotToken(ctx, target.cluster, target.org)
 	if err != nil {
@@ -711,13 +749,16 @@ func (s *Service) findSnapshotsOnNodes(ctx context.Context, target snapshotTarge
 	if err != nil {
 		return snapshotSearch{}, err
 	}
+	if capable := clusterSnapshotNodes(nodes); len(capable) > 0 {
+		return s.findSnapshotInCluster(ctx, target, token, capable, name), nil
+	}
 	found := snapshotSearch{matches: make([]snapshotMatch, 0, 1)}
 	for _, node := range nodes {
 		if !node.alive || node.url == "" {
 			found.unreachable = append(found.unreachable, node.name)
 			continue
 		}
-		snapshots, err := s.listNodeSnapshots(ctx, node.url, token)
+		snapshots, _, err := s.listNodeSnapshots(ctx, node.url, token)
 		if err != nil {
 			s.log.Warn("snapshot list failed", "region", target.cluster.Slug, "node", node.name, "err", err)
 			found.unreachable = append(found.unreachable, node.name)
@@ -727,7 +768,7 @@ func (s *Service) findSnapshotsOnNodes(ctx context.Context, target snapshotTarge
 		for _, snapshot := range snapshots {
 			if snapshot.Name == name {
 				found.matches = append(found.matches, snapshotMatch{
-					snapshot: toSnapshot(snapshot, target.cluster.Slug, node.name),
+					snapshot: toSnapshot(snapshot, target.cluster.Slug, &node.name),
 					node:     node,
 				})
 				break
@@ -735,6 +776,37 @@ func (s *Service) findSnapshotsOnNodes(ctx context.Context, target snapshotTarge
 		}
 	}
 	return found, nil
+}
+
+// findSnapshotInCluster lists the region once through a v0.7.11+ node, which
+// sees every node's snapshots. The row carries no node. A page that was
+// partial, or that no candidate answered, makes the region unreachable: the
+// name may be on the node that did not answer, so a delete must not call it
+// missing.
+func (s *Service) findSnapshotInCluster(ctx context.Context, target snapshotTarget, token snapshotToken, nodes []snapshotNode, name string) snapshotSearch {
+	found := snapshotSearch{matches: make([]snapshotMatch, 0, 1), cluster: true}
+	for _, node := range nodes {
+		snapshots, partial, err := s.listNodeSnapshots(ctx, node.url, token)
+		if err != nil {
+			s.log.Warn("snapshot list failed", "region", target.cluster.Slug, "node", node.name, "err", err)
+			continue
+		}
+		for _, snapshot := range snapshots {
+			if snapshot.Name == name {
+				found.matches = append(found.matches, snapshotMatch{
+					snapshot: toSnapshot(snapshot, target.cluster.Slug, nil),
+					node:     node,
+				})
+				break
+			}
+		}
+		if len(found.matches) == 0 && partial {
+			found.unreachable = append(found.unreachable, target.cluster.Slug)
+		}
+		return found
+	}
+	found.unreachable = append(found.unreachable, target.cluster.Slug)
+	return found
 }
 
 // deleteSnapshotOnNode mints a temporary runner token on the node and deletes
@@ -817,7 +889,7 @@ func (s *Service) verifySnapshotGone(ctx context.Context, target snapshotTarget,
 		}
 		still = still[:0]
 		for _, node := range answered {
-			snapshots, err := s.listNodeSnapshots(ctx, node.url, token)
+			snapshots, _, err := s.listNodeSnapshots(ctx, node.url, token)
 			if err != nil {
 				return s.regionUnavailable(ctx, target.cluster.Slug, err)
 			}
@@ -834,21 +906,53 @@ func (s *Service) verifySnapshotGone(ctx context.Context, target snapshotTarget,
 	return unavailable("region %q: snapshot %q is still on node %s after the delete", target.cluster.Slug, name, strings.Join(still, ", "))
 }
 
-// listNodeSnapshots reads one node's snapshots. A freshly minted token may not
-// work on the other nodes yet, so a 401 retries once after a short wait.
-func (s *Service) listNodeSnapshots(ctx context.Context, url string, token snapshotToken) ([]aerolvm.Snapshot, error) {
-	list := func() ([]aerolvm.Snapshot, error) {
+// verifySnapshotGoneInCluster re-reads the cluster-wide list until the name is
+// absent. A partial list cannot prove it is gone (the name may be on the node
+// that did not answer), so that keeps retrying too. A node that does not
+// answer at all is a failed delete, as in the node-by-node check.
+func (s *Service) verifySnapshotGoneInCluster(ctx context.Context, target snapshotTarget, name string, node snapshotNode) error {
+	token, err := s.snapshotToken(ctx, target.cluster, target.org)
+	if err != nil {
+		return err
+	}
+	for attempt := 0; attempt < snapshotVerifyTries; attempt++ {
+		if attempt > 0 {
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(snapshotVerifyWait):
+			}
+		}
+		snapshots, partial, err := s.listNodeSnapshots(ctx, node.url, token)
+		if err != nil {
+			return s.regionUnavailable(ctx, target.cluster.Slug, err)
+		}
+		present := slices.ContainsFunc(snapshots, func(snapshot aerolvm.Snapshot) bool {
+			return snapshot.Name == name
+		})
+		if !present && !partial {
+			return nil
+		}
+	}
+	return unavailable("region %q: snapshot %q could not be confirmed gone after the delete", target.cluster.Slug, name)
+}
+
+// listNodeSnapshots reads one node's snapshots, plus whether the page was
+// partial on a v0.7.11+ cluster. A freshly minted token may not work on the
+// other nodes yet, so a 401 retries once after a short wait.
+func (s *Service) listNodeSnapshots(ctx context.Context, url string, token snapshotToken) ([]aerolvm.Snapshot, bool, error) {
+	list := func() ([]aerolvm.Snapshot, bool, error) {
 		reqCtx, cancel := context.WithTimeout(ctx, snapshotNodeTimeout)
 		defer cancel()
 		return s.aerolvmClient(url, token.value).ListSnapshots(reqCtx)
 	}
-	snapshots, err := list()
+	snapshots, partial, err := list()
 	if err == nil || !isUnauthorized(err) || s.now().Sub(token.minted) >= snapshotTokenFresh {
-		return snapshots, err
+		return snapshots, partial, err
 	}
 	select {
 	case <-ctx.Done():
-		return nil, ctx.Err()
+		return nil, false, ctx.Err()
 	case <-time.After(snapshotTokenWait):
 	}
 	return list()
@@ -859,8 +963,9 @@ func isUnauthorized(err error) bool {
 	return ok && apiErr.Status == http.StatusUnauthorized
 }
 
-// workspaceSnapshots reads one workspace's snapshots from every node of a
-// cluster. The merged result is cached for 30 s per workspace and region.
+// workspaceSnapshots reads one workspace's snapshots from a region: once
+// through a v0.7.11+ node, which sees every node, or node by node on an older
+// cluster. The result is cached for 30 s per workspace and region.
 func (s *Service) workspaceSnapshots(ctx context.Context, target snapshotTarget) ([]Snapshot, []string, error) {
 	key := snapshotKey{target.cluster.ID, target.org.Team.String}
 	now := s.now()
@@ -870,11 +975,25 @@ func (s *Service) workspaceSnapshots(ctx context.Context, target snapshotTarget)
 	if ok && now.Before(entry.expires) {
 		return append([]Snapshot(nil), entry.data...), append([]string(nil), entry.partial...), nil
 	}
-	token, err := s.snapshotToken(ctx, target.cluster, target.org)
+	nodes, err := s.snapshotNodes(ctx, target.cluster)
 	if err != nil {
 		return nil, nil, err
 	}
-	nodes, err := s.snapshotNodes(ctx, target.cluster)
+	if capable := clusterSnapshotNodes(nodes); len(capable) > 0 {
+		data, partial := make([]Snapshot, 0), []string(nil)
+		token, err := s.snapshotToken(ctx, target.cluster, target.org)
+		if err != nil {
+			// A region whose nodes answer but whose token cannot be minted
+			// is partial, not a failed list.
+			s.log.Warn("snapshot token failed", "region", target.cluster.Slug, "err", err)
+			partial = []string{target.cluster.Slug}
+		} else {
+			data, partial = s.listClusterSnapshots(ctx, target, token, capable)
+		}
+		s.cacheSnapshots(key, data, partial)
+		return data, partial, nil
+	}
+	token, err := s.snapshotToken(ctx, target.cluster, target.org)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -896,7 +1015,7 @@ func (s *Service) workspaceSnapshots(ctx context.Context, target snapshotTarget)
 			defer wg.Done()
 			sem <- struct{}{}
 			defer func() { <-sem }()
-			snapshots, err := s.listNodeSnapshots(ctx, n.url, token)
+			snapshots, _, err := s.listNodeSnapshots(ctx, n.url, token)
 			mu.Lock()
 			defer mu.Unlock()
 			if err != nil {
@@ -910,11 +1029,48 @@ func (s *Service) workspaceSnapshots(ctx context.Context, target snapshotTarget)
 					continue
 				}
 				seen[snapshot.Name] = true
-				data = append(data, toSnapshot(snapshot, target.cluster.Slug, n.name))
+				data = append(data, toSnapshot(snapshot, target.cluster.Slug, &n.name))
 			}
 		}(n)
 	}
 	wg.Wait()
+	s.cacheSnapshots(key, data, partial)
+	return data, partial, nil
+}
+
+// listClusterSnapshots reads one workspace's snapshots through the first
+// v0.7.11+ node that answers for the whole cluster, trying the next when one
+// fails. Rows carry no node. A partial page, or no such node answering, names
+// the region in partial_nodes because the list may be missing a node's
+// snapshots.
+func (s *Service) listClusterSnapshots(ctx context.Context, target snapshotTarget, token snapshotToken, nodes []snapshotNode) ([]Snapshot, []string) {
+	for _, node := range nodes {
+		snapshots, partial, err := s.listNodeSnapshots(ctx, node.url, token)
+		if err != nil {
+			s.log.Warn("snapshot list failed", "region", target.cluster.Slug, "node", node.name, "err", err)
+			continue
+		}
+		data := make([]Snapshot, 0, len(snapshots))
+		seen := make(map[string]bool, len(snapshots))
+		for _, snapshot := range snapshots {
+			// Archives are listed and deleted through the archive API, not
+			// as customer snapshots.
+			if seen[snapshot.Name] || isArchiveSnapshot(snapshot.Name) {
+				continue
+			}
+			seen[snapshot.Name] = true
+			data = append(data, toSnapshot(snapshot, target.cluster.Slug, nil))
+		}
+		if partial {
+			return data, []string{target.cluster.Slug}
+		}
+		return data, nil
+	}
+	return make([]Snapshot, 0), []string{target.cluster.Slug}
+}
+
+// cacheSnapshots stores one workspace's region list for the cache window.
+func (s *Service) cacheSnapshots(key snapshotKey, data []Snapshot, partial []string) {
 	s.snapshotMu.Lock()
 	s.snapshotCache[key] = snapshotCacheEntry{
 		data:    append([]Snapshot(nil), data...),
@@ -922,7 +1078,6 @@ func (s *Service) workspaceSnapshots(ctx context.Context, target snapshotTarget)
 		expires: s.now().Add(snapshotCacheTTL),
 	}
 	s.snapshotMu.Unlock()
-	return data, partial, nil
 }
 
 // snapshotToken returns a cached viewer token for a workspace's team, minting
@@ -988,14 +1143,20 @@ func isArchiveSnapshot(name string) bool {
 	return strings.HasPrefix(name, "archive-")
 }
 
-// toSnapshot converts one node's snapshot. node is the member that holds it;
-// forPrincipal decides whether the caller sees it.
-func toSnapshot(snapshot aerolvm.Snapshot, region, node string) Snapshot {
+// toSnapshot converts one snapshot record. node is the member that listed it,
+// or nil for a v0.7.11+ cluster list, which does not say where a snapshot
+// lives.
+func toSnapshot(snapshot aerolvm.Snapshot, region string, node *string) Snapshot {
+	var nodeName *string
+	if node != nil {
+		name := *node
+		nodeName = &name
+	}
 	return Snapshot{
 		Kind:            snapshotKindSnapshot,
 		Name:            snapshot.Name,
 		Region:          region,
-		Node:            &node,
+		Node:            nodeName,
 		SourceSandboxID: snapshot.SourceSandboxID,
 		Image:           snapshot.Image,
 		CreatedAt:       snapshot.CreatedAt.UTC().Truncate(time.Millisecond),

@@ -35,7 +35,9 @@ type nodeAddOptions struct {
 	maxSandboxDiskGB   int64
 	idleStopMinutes    int64
 	firecrackerVMSlots int64
-	blockPrivateEgress bool
+	// FirecrackerHandshakeTimeout is SB_FIRECRACKER_HANDSHAKE_TIMEOUT.
+	firecrackerHandshakeTimeout string
+	blockPrivateEgress          bool
 	// advancedChanged names the advanced flags the caller actually set, so
 	// an explicit zero is still refused with --cluster or --url.
 	advancedChanged map[string]bool
@@ -52,10 +54,11 @@ func (o *nodeAddOptions) newClusterOnly() bool {
 // were set. The service normalizes and validates it before files are written.
 func (o *nodeAddOptions) advancedSettings() service.AdvancedSettings {
 	settings := service.AdvancedSettings{
-		DockerTimeout:      o.dockerTimeout,
-		DestroyIfIdleFor:   o.destroyIfIdleFor,
-		MaxAge:             o.maxAge,
-		BlockPrivateEgress: o.blockPrivateEgress,
+		DockerTimeout:               o.dockerTimeout,
+		DestroyIfIdleFor:            o.destroyIfIdleFor,
+		MaxAge:                      o.maxAge,
+		FirecrackerHandshakeTimeout: o.firecrackerHandshakeTimeout,
+		BlockPrivateEgress:          o.blockPrivateEgress,
 	}
 	if o.advancedChanged["max-sandbox-cpu"] {
 		value := o.maxSandboxCPU
@@ -105,6 +108,9 @@ func newAddNodeCmd(a *app) *cobra.Command {
 					o.advancedChanged[name] = true
 				}
 			}
+			if o.firecrackerHandshakeTimeout != "" {
+				o.advancedChanged["firecracker-handshake-timeout"] = true
+			}
 			if o.dockerTimeout != "" {
 				o.advancedChanged["docker-timeout"] = true
 			}
@@ -148,6 +154,7 @@ func newAddNodeCmd(a *app) *cobra.Command {
 	cmd.Flags().StringVar(&o.destroyIfIdleFor, "destroy-if-idle-for", "", "delete a sandbox idle this long in a new cluster, at most 720h (default: off)")
 	cmd.Flags().StringVar(&o.maxAge, "max-age", "", "delete a sandbox this old in a new cluster, at most 720h (default: off)")
 	cmd.Flags().Int64Var(&o.firecrackerVMSlots, "firecracker-vm-slots", 0, "a new Firecracker cluster's TAP pool size, 256-1024 (default 256)")
+	cmd.Flags().StringVar(&o.firecrackerHandshakeTimeout, "firecracker-handshake-timeout", "", "a new Firecracker cluster's guest agent wait, from 1s to 2m (default AerolVM's 5s)")
 	cmd.Flags().BoolVar(&o.blockPrivateEgress, "block-private-egress", true, "keep a new cluster's sandboxes off private networks (=false to allow them)")
 	return cmd
 }
@@ -296,27 +303,28 @@ func (a *app) startCluster(ctx context.Context, b backend.Backend, state machine
 		}
 	}
 	detail, err := b.AddCluster(ctx, service.AddClusterRequest{
-		Slug:                  slug,
-		AdminURL:              adminURL,
-		EndpointURL:           endpointURL,
-		Runtime:               state.Runtime,
-		Domain:                clusterDomainOf(state),
-		DNSProfile:            state.DNSProfile,
-		StorageProfile:        o.storageProfile,
-		StopPolicy:            o.stopPolicy,
-		ArchiveLocalRetention: o.retention,
-		ArchiveSnapshotName:   o.snapshotName,
-		DockerTimeout:         requested.DockerTimeout,
-		MaxSandboxCPU:         requested.MaxSandboxCPU,
-		MaxSandboxMemoryMB:    requested.MaxSandboxMemoryMB,
-		MaxSandboxDiskGB:      requested.MaxSandboxDiskGB,
-		IdleStopMinutes:       requested.IdleStopMinutes,
-		DestroyIfIdleFor:      requested.DestroyIfIdleFor,
-		MaxAge:                requested.MaxAge,
-		BlockPrivateEgress:    &requested.BlockPrivateEgress,
-		FirecrackerVMSlots:    requested.FirecrackerVMSlots,
-		AdminToken:            token,
-		AdminIP:               adminIP,
+		Slug:                        slug,
+		AdminURL:                    adminURL,
+		EndpointURL:                 endpointURL,
+		Runtime:                     state.Runtime,
+		Domain:                      clusterDomainOf(state),
+		DNSProfile:                  state.DNSProfile,
+		StorageProfile:              o.storageProfile,
+		StopPolicy:                  o.stopPolicy,
+		ArchiveLocalRetention:       o.retention,
+		ArchiveSnapshotName:         o.snapshotName,
+		DockerTimeout:               requested.DockerTimeout,
+		MaxSandboxCPU:               requested.MaxSandboxCPU,
+		MaxSandboxMemoryMB:          requested.MaxSandboxMemoryMB,
+		MaxSandboxDiskGB:            requested.MaxSandboxDiskGB,
+		IdleStopMinutes:             requested.IdleStopMinutes,
+		DestroyIfIdleFor:            requested.DestroyIfIdleFor,
+		MaxAge:                      requested.MaxAge,
+		BlockPrivateEgress:          &requested.BlockPrivateEgress,
+		FirecrackerVMSlots:          requested.FirecrackerVMSlots,
+		FirecrackerHandshakeTimeout: requested.FirecrackerHandshakeTimeout,
+		AdminToken:                  token,
+		AdminIP:                     adminIP,
 	})
 	if err != nil {
 		if se, ok := errors.AsType[*service.Error](err); ok && se.Code == service.CodeConflict {

@@ -77,11 +77,13 @@ type CleanupResult struct {
 //
 // An image whose age can't be read is kept unless olderThan is zero. docker
 // refuses to remove an image a container uses; those are kept for a later
-// pass. client must be able to list every team's snapshots on this node (the
-// PAT over loopback). sudo is false when already root.
+// pass. client must be able to list every team's snapshots through this node
+// (the PAT over loopback). On AerolVM v0.7.11 or later that list is
+// cluster-wide rather than node-local; that is safe here because an image is
+// only removed when this node's docker has it. sudo is false when already root.
 func CleanupArchives(ctx context.Context, runner Runner, client *aerolvm.Client, sudo bool, olderThan time.Duration, now time.Time) (CleanupResult, error) {
 	result := CleanupResult{Removed: []string{}, Kept: []string{}, Young: []string{}}
-	snapshots, err := client.ListSnapshots(ctx)
+	snapshots, _, err := client.ListSnapshots(ctx)
 	if err != nil {
 		return result, err
 	}

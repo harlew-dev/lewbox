@@ -327,10 +327,13 @@ func (c *Client) GetSnapshot(ctx context.Context, name string) (Snapshot, error)
 	return out, err
 }
 
-// ListSnapshots reads every page of GET /v1/snapshots. It is node-local: a
-// team-bound token sees only that team's snapshots on the node that answers.
-func (c *Client) ListSnapshots(ctx context.Context) ([]Snapshot, error) {
+// ListSnapshots reads every page of GET /v1/snapshots. On a cluster running
+// AerolVM v0.7.11 or later the list covers every node and is name-ordered; the
+// bool reports a partial page, which means a node that should have answered
+// did not. An older node lists only its own snapshots.
+func (c *Client) ListSnapshots(ctx context.Context) ([]Snapshot, bool, error) {
 	all := make([]Snapshot, 0)
+	partial := false
 	after := ""
 	for {
 		path := "/v1/snapshots?limit=500"
@@ -340,20 +343,25 @@ func (c *Client) ListSnapshots(ctx context.Context) ([]Snapshot, error) {
 		var page struct {
 			Snapshots []Snapshot `json:"snapshots"`
 			HasMore   bool       `json:"has_more"`
+			Partial   bool       `json:"partial"`
 		}
 		if err := c.do(ctx, http.MethodGet, path, nil, &page, true); err != nil {
-			return nil, err
+			return nil, false, err
+		}
+		if page.Partial {
+			partial = true
 		}
 		all = append(all, page.Snapshots...)
 		if !page.HasMore || len(page.Snapshots) == 0 {
-			return all, nil
+			return all, partial, nil
 		}
 		after = page.Snapshots[len(page.Snapshots)-1].Name
 	}
 }
 
 // DeleteSnapshot calls DELETE /v1/snapshots/{name}. A missing snapshot is a
-// 404, because the caller has to find the node that holds it.
+// 404. A v0.7.11 cluster routes the delete to the node holding it; on an older
+// cluster the caller has to find that node.
 func (c *Client) DeleteSnapshot(ctx context.Context, name string) error {
 	return c.do(ctx, http.MethodDelete, "/v1/snapshots/"+url.PathEscape(name), nil, nil, true)
 }

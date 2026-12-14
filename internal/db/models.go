@@ -63,39 +63,40 @@ type Archive struct {
 }
 
 type Cluster struct {
-	ID                    string
-	Slug                  string
-	Name                  string
-	AdminURL              string
-	EndpointURL           string
-	Runtime               string
-	AdminTokenEnc         []byte
-	AdminTokenID          string
-	AdminTokenLast4       string
-	Status                string
-	StatusDetail          string
-	Version               string
-	Checks                string
-	CheckedAt             sql.NullTime
-	CreatedAt             time.Time
-	SyncedAt              sql.NullTime
-	SyncError             string
-	Domain                string
-	DnsProfileID          sql.NullString
-	DnsRecords            string
-	StorageProfileID      sql.NullString
-	StopPolicy            string
-	ArchiveLocalRetention string
-	ArchiveSnapshotName   string
-	DockerTimeout         string
-	MaxSandboxCpu         sql.NullFloat64
-	MaxSandboxMemoryMb    sql.NullInt64
-	MaxSandboxDiskGb      sql.NullInt64
-	IdleStopMinutes       sql.NullInt64
-	DestroyIfIdleFor      sql.NullString
-	MaxAge                sql.NullString
-	FirecrackerVmSlots    sql.NullInt64
-	BlockPrivateEgress    int64
+	ID                          string
+	Slug                        string
+	Name                        string
+	AdminURL                    string
+	EndpointURL                 string
+	Runtime                     string
+	AdminTokenEnc               []byte
+	AdminTokenID                string
+	AdminTokenLast4             string
+	Status                      string
+	StatusDetail                string
+	Version                     string
+	Checks                      string
+	CheckedAt                   sql.NullTime
+	CreatedAt                   time.Time
+	SyncedAt                    sql.NullTime
+	SyncError                   string
+	Domain                      string
+	DnsProfileID                sql.NullString
+	DnsRecords                  string
+	StorageProfileID            sql.NullString
+	StopPolicy                  string
+	ArchiveLocalRetention       string
+	ArchiveSnapshotName         string
+	DockerTimeout               string
+	MaxSandboxCpu               sql.NullFloat64
+	MaxSandboxMemoryMb          sql.NullInt64
+	MaxSandboxDiskGb            sql.NullInt64
+	IdleStopMinutes             sql.NullInt64
+	DestroyIfIdleFor            sql.NullString
+	MaxAge                      sql.NullString
+	FirecrackerVmSlots          sql.NullInt64
+	BlockPrivateEgress          int64
+	FirecrackerHandshakeTimeout sql.NullString
 }
 
 type ClusterSample struct {

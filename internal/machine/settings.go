@@ -36,15 +36,16 @@ const (
 // A nil pointer or an empty duration means the setting is off, or AerolVM's
 // own default.
 type AdvancedSettings struct {
-	DockerTimeout      string
-	MaxSandboxCPU      *float64
-	MaxSandboxMemoryMB *int64
-	MaxSandboxDiskGB   *int64
-	IdleStopMinutes    *int64
-	DestroyIfIdleFor   string
-	MaxAge             string
-	FirecrackerVMSlots *int64
-	BlockPrivateEgress bool
+	DockerTimeout               string
+	MaxSandboxCPU               *float64
+	MaxSandboxMemoryMB          *int64
+	MaxSandboxDiskGB            *int64
+	IdleStopMinutes             *int64
+	DestroyIfIdleFor            string
+	MaxAge                      string
+	FirecrackerVMSlots          *int64
+	FirecrackerHandshakeTimeout string
+	BlockPrivateEgress          bool
 }
 
 // NodeFiles is everything that decides Lewbox's files on a node: the create
@@ -90,6 +91,9 @@ func (f NodeFiles) EnvFileContent() string {
 	}
 	if f.Advanced.FirecrackerVMSlots != nil && f.Runtime == "firecracker" {
 		b.WriteString("SB_FIRECRACKER_TAP_POOL_SIZE=" + strconv.FormatInt(*f.Advanced.FirecrackerVMSlots, 10) + "\n")
+	}
+	if f.Advanced.FirecrackerHandshakeTimeout != "" && f.Runtime == "firecracker" {
+		b.WriteString("SB_FIRECRACKER_HANDSHAKE_TIMEOUT=" + f.Advanced.FirecrackerHandshakeTimeout + "\n")
 	}
 	if f.Advanced.BlockPrivateEgress {
 		b.WriteString("SB_EGRESS_OPERATOR_FILE=" + EgressFile + "\n")

@@ -202,6 +202,93 @@ func TestFirecrackerSlotsRaiseOnly(t *testing.T) {
 	}
 }
 
+func TestFirecrackerHandshakeTimeout(t *testing.T) {
+	s, _ := nodeSettingsFixture(t)
+	fake := newClusterFake(t)
+	fake.SetMembers([]aerolvm.Member{testMember(fake, "node-fc", "firecracker", true)})
+	req := clusterRequest(fake, "fc")
+	req.Runtime = "firecracker"
+	req.FirecrackerHandshakeTimeout = "90s"
+	detail, err := s.AddCluster(localCtx(), req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if detail.FirecrackerHandshakeTimeout != "1m30s" {
+		t.Errorf("handshake timeout = %q, want 1m30s", detail.FirecrackerHandshakeTimeout)
+	}
+	settings, err := s.ClusterNodeSettings(localCtx(), "fc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if settings.FirecrackerHandshakeTimeout != "1m30s" {
+		t.Errorf("node settings handshake timeout = %q", settings.FirecrackerHandshakeTimeout)
+	}
+
+	// The whole range is accepted, and clearing restores AerolVM's default.
+	for _, value := range []string{"1s", "30s", "2m"} {
+		updated, err := s.UpdateCluster(localCtx(), "fc", UpdateClusterRequest{
+			FirecrackerHandshakeTimeout: OptionalOf(value),
+		})
+		if err != nil {
+			t.Fatalf("set %s: %v", value, err)
+		}
+		if updated.FirecrackerHandshakeTimeout != value {
+			t.Errorf("set %s = %q", value, updated.FirecrackerHandshakeTimeout)
+		}
+	}
+	cleared, err := s.UpdateCluster(localCtx(), "fc", UpdateClusterRequest{
+		FirecrackerHandshakeTimeout: OptionalNull[string](),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cleared.FirecrackerHandshakeTimeout != "" {
+		t.Errorf("cleared handshake timeout = %q", cleared.FirecrackerHandshakeTimeout)
+	}
+
+	// A bad value stops sandboxd on every node, so it is refused.
+	for _, value := range []string{"500ms", "121s", "soon"} {
+		_, err := s.UpdateCluster(localCtx(), "fc", UpdateClusterRequest{
+			FirecrackerHandshakeTimeout: OptionalOf(value),
+		})
+		if se, ok := err.(*Error); !ok || se.Code != CodeInvalid ||
+			se.Details != (FieldDetails{Field: "firecracker_handshake_timeout"}) {
+			t.Errorf("set %s: %#v", value, err)
+		}
+	}
+
+	// It only applies to Firecracker clusters.
+	docker := clusterRequest(fake, "docker-hs")
+	docker.FirecrackerHandshakeTimeout = "30s"
+	if _, err := s.AddCluster(localCtx(), docker); err == nil ||
+		!strings.Contains(err.Error(), "firecracker_handshake_timeout only applies to Firecracker clusters") {
+		t.Errorf("on docker: %v", err)
+	}
+
+	// A changed value leaves the node outdated until it applies it.
+	applied := DefaultAdvancedSettings()
+	applied.FirecrackerHandshakeTimeout = "1m30s"
+	reportPolicy(t, s, detail.ID, detail.Runtime)
+	if _, err := s.ReportNodeSettings(localCtx(), "node-fc", ReportNodeSettingsRequest{
+		PolicyRuntime: advancedPtr("firecracker"), Advanced: &applied,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.UpdateCluster(localCtx(), "fc", UpdateClusterRequest{
+		FirecrackerHandshakeTimeout: OptionalOf("30s"),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	node, err := s.GetNode(localCtx(), "node-fc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !node.Settings.Outdated ||
+		!containsString(node.Settings.Reasons, "firecracker_handshake_timeout is 30s; this node applied 1m30s") {
+		t.Errorf("reasons = %v", node.Settings.Reasons)
+	}
+}
+
 func TestAdvancedSettingsDrift(t *testing.T) {
 	s, _ := nodeSettingsFixture(t)
 	fake := newClusterFake(t)

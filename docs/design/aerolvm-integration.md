@@ -198,6 +198,12 @@ AerolVM's raw rollout is mapped into Lewbox's own response (`ClusterUpgrade`): t
 
 `update --aerolvm` already refuses a node in a cluster of more than one and points at `lewbox cluster upgrade <slug>`.
 
+### 4.4 Snapshots: cluster-wide list from v0.7.11
+
+AerolVM v0.7.11 (upstream `aerol-ai/microvm` PR #1855, issue #1498) changed `GET /v1/snapshots` in a cluster: whichever node answers returns the caller's snapshots from **every** node, name-ordered and paged with `limit`/`starting_after` as before (limit capped at 500), and adds `"partial": true` to a page when a node that should have answered did not. Rows do not say which node holds a snapshot, and there is no public node-local list any more (the peer-hop header is honoured only over cluster mTLS). `DELETE` and `GET /v1/snapshots/{name}` are routed to the holding node by AerolVM. Snapshots made before AerolVM v0.6.8, or whose cluster index write failed, show only in lists their own node answers.
+
+Lewbox asks one v0.7.11-or-later node (trying the next if it fails) and reads every page when any alive member Lewbox mirrored reports v0.7.11 or later. Those rows have `node: null`, and a partial page or no such node answering puts the **region slug** in `partial_nodes`. Delete goes through one such node and is verified with the cluster list. Regions whose alive members are all older, or whose versions are unknown, keep the node-by-node fan-out and attribute each row to the node that listed it.
+
 ---
 
 ## 5. `lewbox node remove`

@@ -1,6 +1,6 @@
 ---
 title: Advanced AerolVM settings
-description: Per-cluster private-network blocking, sandbox timeouts, size caps, lifecycle timers and the Firecracker pool, applied on every node.
+description: Per-cluster private-network blocking, sandbox timeouts, size caps, lifecycle timers and the Firecracker pool and boot wait, applied on every node.
 ---
 
 A cluster has a small set of AerolVM settings Lewbox manages for you. They are stored on the cluster and written into Lewbox's own files on every node by `lewbox node configure`. Their defaults are safe: private networks are blocked, and the Docker timeout is set to a value Lewbox needs.
@@ -32,6 +32,7 @@ lewbox cluster set eu-west --block-private-egress=false
 | `destroy_if_idle_for` | `--destroy-if-idle-for` | `SB_DEFAULT_DESTROY_IF_IDLE_FOR` | off | A duration, at most 720h |
 | `max_age` | `--max-age` | `SB_MAX_AGE` | off | A duration, at most 720h |
 | `firecracker_vm_slots` | `--firecracker-vm-slots` | `SB_FIRECRACKER_TAP_POOL_SIZE` | 256 | 256–1024, Firecracker clusters only, raise only |
+| `firecracker_handshake_timeout` | `--firecracker-handshake-timeout` | `SB_FIRECRACKER_HANDSHAKE_TIMEOUT` | AerolVM's `5s` | 1s–2m, Firecracker clusters only. Needs AerolVM v0.7.11 or later |
 
 ## Private networks
 
@@ -72,7 +73,7 @@ limits:
   max_disk_gb: 50
 ```
 
-They apply to the size a sandbox really gets. A create that leaves out `cpu`, `memoryMB` or `diskGB` gets AerolVM's default (1 CPU, 1024 MB, 10 GB), and that default is checked too. That is why a cap below the default is refused: it would refuse every create that leaves the size out. A refused create gets `403 create_policy_denied` naming the rule. Resizes are checked too; a new policy never changes a sandbox that already runs. See [Limit what users can create](https://github.com/aerol-ai/microvm/blob/v0.7.7/docs/src/content/docs/enterprise/create-policy.mdx) in AerolVM's documentation.
+They apply to the size a sandbox really gets. A create that leaves out `cpu`, `memoryMB` or `diskGB` gets AerolVM's default (1 CPU, 1024 MB, 10 GB), and that default is checked too. That is why a cap below the default is refused: it would refuse every create that leaves the size out. A refused create gets `403 create_policy_denied` naming the rule. Resizes are checked too; a new policy never changes a sandbox that already runs. See [Limit what users can create](https://github.com/aerol-ai/microvm/blob/v0.7.11/docs/src/content/docs/enterprise/create-policy.mdx) in AerolVM's documentation.
 
 ## Lifecycle timers
 
@@ -83,6 +84,19 @@ They apply to the size a sandbox really gets. A create that leaves out `cpu`, `m
 `firecracker_vm_slots` is the size of each node's TAP pool: the most Firecracker sandboxes it can run at once. With the default `172.16.0.0/20` CIDR the maximum is 1024.
 
 AerolVM seeds the pool once and only ever adds slots. A lower value does not remove running sandboxes and does not remove the old slots: it silently leaves the node on the pool it already has. Lewbox therefore accepts only values at or above the cluster's current value. To return to a smaller pool, rebuild the node (or drop and reseed the pool there) — a later `lewbox node configure` will not do it.
+
+## Firecracker boot wait
+
+`firecracker_handshake_timeout` is how long sandboxd waits for the guest agent in a new Firecracker VM to answer. Left unset, AerolVM's default of `5s` applies. Raise it on a host that is itself a VM (nested KVM) or a slow VPS, where a create can otherwise fail with HTTP 500 and a `vsock handshake` error naming this setting. On a cluster, keep it well below `2m` — `30s` is a good value — because AerolVM holds each create's place for two minutes, including image pull and disk build.
+
+The value must be a duration from `1s` to `2m` inclusive, such as `30s` or `1m30s`. Lewbox refuses anything else, because sandboxd refuses to start with it, on every node. It applies only to Firecracker clusters. It needs AerolVM v0.7.11 or later; older nodes ignore the variable.
+
+```bash
+lewbox cluster set eu-west --firecracker-handshake-timeout 30s
+lewbox cluster set eu-west --firecracker-handshake-timeout none
+```
+
+`none` (or `null` over the API) removes the line and returns to AerolVM's `5s` default. In the console it is **Firecracker boot wait** under **Advanced**, and the cluster's **Settings** card shows **5s (AerolVM default)** when unset.
 
 ## Next
 

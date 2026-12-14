@@ -69,7 +69,7 @@ lewbox cluster check my-host     # use your cluster's slug from cluster list
 
 ```text
 SLUG     RUNTIME  STATUS  NODES  VERSION  ENDPOINT
-my-host  docker   ready   1      v0.7.7   http://127.0.0.1:21212
+my-host  docker   ready   1      v0.7.11  http://127.0.0.1:21212
 ```
 
 `ready` means every check passed. `cluster check` shows each check and how to fix any that fail.

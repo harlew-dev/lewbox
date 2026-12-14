@@ -66,6 +66,12 @@ If `which` still finds nothing, check that the binary exists with `ls -l ~/.loca
 
 **`token_ttl` fails**: set `SB_TOKEN_MAX_TTL=876000h` on every node, or keys you create will expire.
 
+## Firecracker
+
+**HTTP 500 `firecracker runtime: vsock handshake: the guest agent did not answer within 5s: raise SB_FIRECRACKER_HANDSHAKE_TIMEOUT for slow hosts…`**: the host is too slow to boot a Firecracker VM in AerolVM's default 5s, usually because it is itself a VM with nested KVM. Raise [`firecracker_handshake_timeout`](../clusters/advanced-settings.md#firecracker-boot-wait) (`lewbox cluster set <slug> --firecracker-handshake-timeout 30s`), then run `lewbox node configure` on each node. On a cluster, keep it well below 2m.
+
+**`sandboxd` refuses to start, and its log names `SB_FIRECRACKER_HANDSHAKE_TIMEOUT`**: someone set it by hand (Lewbox only writes values from 1s to 2m) to something that is not a duration or is outside that range. sandboxd checks it on every node, even non-Firecracker ones. Remove the line from the file it was added to, set the value with `lewbox cluster set` instead, and run `lewbox node configure`.
+
 ## Snapshots
 
 **`commit snapshot: … Client.Timeout exceeded while awaiting headers`**: sandboxd's Docker client gave up before a large container's snapshot commit finished. Its default timeout is 180 seconds. Lewbox's `/etc/sandboxd/lewbox.env` sets `SB_HTTP_CLIENT_TIMEOUT=15m`; a node without that line, or configured before it was added, needs `lewbox node configure` there (it restarts sandboxd when the file changes).

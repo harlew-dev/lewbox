@@ -47,6 +47,7 @@ export function addCluster(input: {
   destroy_if_idle_for?: string
   max_age?: string
   firecracker_vm_slots?: number
+  firecracker_handshake_timeout?: string
   block_private_egress?: boolean
 }): Promise<ClusterDetail> {
   return request<ClusterDetail>('/v0/clusters', { method: 'POST', body: input })

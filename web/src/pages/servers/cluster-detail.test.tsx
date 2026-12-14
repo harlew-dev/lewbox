@@ -26,6 +26,7 @@ const cluster = {
   destroy_if_idle_for: '',
   max_age: '168h',
   firecracker_vm_slots: null,
+  firecracker_handshake_timeout: '',
   block_private_egress: true,
   admin_token_last4: '9f3a',
   status: 'ready',

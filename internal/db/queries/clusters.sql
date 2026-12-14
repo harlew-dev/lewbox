@@ -5,9 +5,9 @@ INSERT INTO clusters (id, slug, name, admin_url, endpoint_url, runtime, admin_to
                       archive_local_retention, archive_snapshot_name,
                       docker_timeout, max_sandbox_cpu, max_sandbox_memory_mb,
                       max_sandbox_disk_gb, idle_stop_minutes, destroy_if_idle_for, max_age,
-                      firecracker_vm_slots, block_private_egress,
+                      firecracker_vm_slots, firecracker_handshake_timeout, block_private_egress,
                       checks, checked_at, created_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 RETURNING *;
 
 -- name: GetClusterByID :one
@@ -25,7 +25,7 @@ SET domain = ?, dns_profile_id = ?, dns_records = ?, storage_profile_id = ?, sto
     archive_local_retention = ?, archive_snapshot_name = ?,
     docker_timeout = ?, max_sandbox_cpu = ?, max_sandbox_memory_mb = ?,
     max_sandbox_disk_gb = ?, idle_stop_minutes = ?, destroy_if_idle_for = ?, max_age = ?,
-    firecracker_vm_slots = ?, block_private_egress = ?
+    firecracker_vm_slots = ?, firecracker_handshake_timeout = ?, block_private_egress = ?
 WHERE id = ?
 RETURNING *;
 

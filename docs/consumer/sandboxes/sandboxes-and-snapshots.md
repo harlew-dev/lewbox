@@ -30,7 +30,7 @@ const snapshot = await sb.snapshot()
 
 The portal lists each row's kind (`Snapshot` or `Archived sandbox`), name, source sandbox, size, time and status. The status is `pending`, `pushing`, `active` or `error`; it is empty for a region with no registry. A snapshot belongs to your workspace, so every member sees it. Owners, admins and members can delete one; viewers can only look. An archived sandbox can also be restored; see [Archived sandboxes](archived-sandboxes.md).
 
-The region stores snapshots on more than one machine, so a snapshot may be listed as partial while part of the region does not answer. The rest are still shown. AerolVM reports no snapshot size, so snapshots are not charged.
+The region stores snapshots on more than one machine, so a list may be marked partial while part of the region does not answer. The rest are still shown. On a region running AerolVM v0.7.11 or later, one machine lists the snapshots of the whole region, the rows do not name a node, and a partial list names the region rather than a machine. AerolVM reports no snapshot size, so snapshots are not charged.
 
 ## Related
 

@@ -21,8 +21,8 @@ It doesn't need root.
 | Privileges | A normal user with `sudo`. Lewbox refuses to run as root, and runs each privileged step through `sudo` |
 | Container engine | Docker. AerolVM's installer installs it if it's missing |
 | Disk | Room for sandbox images and disks under `/var/lib/sandboxd`. AerolVM's own preflight checks the free space before it starts or joins a cluster |
-| Firecracker (optional) | `/dev/kvm`: bare metal or a VM with nested virtualization, x86_64 or aarch64 |
-| AerolVM | v0.6.13 or later, and v0.7.0 or later to [block private networks](../clusters/advanced-settings.md#private-networks). Lewbox installs v0.7.7 by default |
+| Firecracker (optional) | `/dev/kvm`: bare metal or a VM with nested virtualization, x86_64 or aarch64. On a slow nested-KVM host, raise [`firecracker_handshake_timeout`](../clusters/advanced-settings.md#firecracker-boot-wait) |
+| AerolVM | v0.6.13 or later, and v0.7.0 or later to [block private networks](../clusters/advanced-settings.md#private-networks). Lewbox installs v0.7.11 by default |
 
 `sudo` must work without a password prompt when the CLI isn't run from a terminal (for example in scripts). On a terminal, Lewbox lets `sudo` ask for your password once, before it changes anything.
 

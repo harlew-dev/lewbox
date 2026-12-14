@@ -70,6 +70,13 @@ The default version is the AerolVM release this Lewbox release was tested with. 
 
 The plan shows the node order, the version skew, one-way migrations and warnings. Lewbox refuses when the jump is not allowed, when a node is newer than the target, or when the plan cannot be read. With one or two Raft voters the cluster has no majority while a server restarts, so AerolVM asks for `--allow-downtime`; without it the error says so.
 
+A release can name the oldest version it upgrades from (`upgrade_from_min` in the plan's skew). AerolVM v0.7.11 needs v0.7.8 or later, so a cluster still on v0.7.7 or older, as earlier Lewbox releases installed, is refused with `node-1 runs v0.7.7, but v0.7.11 needs v0.7.8 or later`. Upgrade it in two steps: first to v0.7.8, the only release that accepts v0.7.7 and that v0.7.11 accepts (Lewbox warns that it is untested), then, once that rollout is done, to the default:
+
+```bash
+lewbox cluster upgrade eu-west --version v0.7.8 --allow-downtime --yes   # v0.7.9 or later refuse v0.7.7
+lewbox cluster upgrade eu-west --allow-downtime --yes
+```
+
 The cluster's page in the web console plans and starts the same rollout, with an **Upgrade cluster** dialog and a live section on each node's progress, plus stop, resume, roll back and finalize.
 
 Follow and control it with:

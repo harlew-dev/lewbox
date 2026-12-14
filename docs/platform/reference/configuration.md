@@ -66,4 +66,4 @@ On each node, Lewbox also writes its own system files: an env file, a create pol
 
 ## Pinned AerolVM version
 
-This Lewbox release installs AerolVM **v0.7.7** by default. It checks the installer against the SHA-256 built into the binary: `f30bebc132ce13d385edc76d21a516b259e1c1f0d4a7b3feb8e58cd00613f379`. Other versions are checked against that release's `checksums.txt`, and Lewbox warns that they are untested.
+This Lewbox release installs AerolVM **v0.7.11** by default. It checks the installer against the SHA-256 built into the binary: `2ed7997e46ddf0badbdadabc32abdabe26d786815ee9375ec00a31a14abdfdda`. Other versions are checked against that release's `checksums.txt`, and Lewbox warns that they are untested.

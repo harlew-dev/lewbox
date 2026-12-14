@@ -39,14 +39,15 @@ func TestNodeFiles(t *testing.T) {
 		Runtime: "firecracker",
 		PushEnv: PushEnv("01ABC-DEF"),
 		Advanced: AdvancedSettings{
-			DockerTimeout:      "1h30m",
-			MaxSandboxCPU:      &cpu,
-			MaxSandboxMemoryMB: &memory,
-			MaxSandboxDiskGB:   &disk,
-			IdleStopMinutes:    &idle,
-			DestroyIfIdleFor:   "24h",
-			MaxAge:             "168h",
-			FirecrackerVMSlots: &slots,
+			DockerTimeout:               "1h30m",
+			MaxSandboxCPU:               &cpu,
+			MaxSandboxMemoryMB:          &memory,
+			MaxSandboxDiskGB:            &disk,
+			IdleStopMinutes:             &idle,
+			DestroyIfIdleFor:            "24h",
+			MaxAge:                      "168h",
+			FirecrackerVMSlots:          &slots,
+			FirecrackerHandshakeTimeout: "30s",
 		},
 	}
 	wantPolicy := "version: 1\nruntimes: [firecracker]\n" +
@@ -62,15 +63,22 @@ func TestNodeFiles(t *testing.T) {
 		"SB_DEFAULT_DESTROY_IF_IDLE_FOR=24h\n" +
 		"SB_MAX_AGE=168h\n" +
 		"SB_FIRECRACKER_TAP_POOL_SIZE=512\n" +
+		"SB_FIRECRACKER_HANDSHAKE_TIMEOUT=30s\n" +
 		PushEnv("01ABC-DEF")
 	if got := files.EnvFileContent(); got != wantEnv {
 		t.Errorf("EnvFileContent = %q, want %q", got, wantEnv)
 	}
 
 	// The pool is Firecracker-only, even if a caller sets it elsewhere.
-	docker := NodeFiles{Runtime: "docker", Advanced: AdvancedSettings{FirecrackerVMSlots: &slots}}
+	docker := NodeFiles{Runtime: "docker", Advanced: AdvancedSettings{
+		FirecrackerVMSlots:          &slots,
+		FirecrackerHandshakeTimeout: "30s",
+	}}
 	if strings.Contains(docker.EnvFileContent(), "SB_FIRECRACKER_TAP_POOL_SIZE") {
 		t.Errorf("docker env carries the Firecracker pool: %q", docker.EnvFileContent())
+	}
+	if strings.Contains(docker.EnvFileContent(), "SB_FIRECRACKER_HANDSHAKE_TIMEOUT") {
+		t.Errorf("docker env carries the Firecracker handshake timeout: %q", docker.EnvFileContent())
 	}
 }
 

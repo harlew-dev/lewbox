@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -57,6 +58,12 @@ type Server struct {
 	quotas       map[string]aerolvm.TeamQuota
 	quotaPushes  map[string][]aerolvm.TeamQuota
 	quotaDeletes map[string]int
+
+	// AerolVM v0.7.11 lists a team's snapshots from every node when the
+	// caller asks any node. snapshotPeers names the cluster's other nodes;
+	// an empty list keeps the older node-local behaviour.
+	snapshotPeers   []*Server
+	snapshotPartial bool
 
 	rollout        *aerolvm.UpgradeRollout
 	upgradeApplies []aerolvm.UpgradeApplyRequest
@@ -263,6 +270,24 @@ func (s *Server) SetPageLimit(n int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.pageLimit = n
+}
+
+// SetClusterSnapshotPeers makes this node list the snapshots of every node in
+// peers as well as its own, the way AerolVM v0.7.11+ answers GET /v1/snapshots
+// in a cluster, and routes GET and DELETE of one name to the node holding it.
+// No peers keeps the older node-local behaviour.
+func (s *Server) SetClusterSnapshotPeers(peers ...*Server) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.snapshotPeers = append([]*Server(nil), peers...)
+}
+
+// SetSnapshotListPartial makes GET /v1/snapshots say that a node that should
+// have answered did not.
+func (s *Server) SetSnapshotListPartial(partial bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.snapshotPartial = partial
 }
 
 // QuotaPushes returns the quotas PUT for team, in order.
@@ -915,26 +940,66 @@ func (s *Server) handleGetSnapshot(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, http.StatusUnauthorized, "unauthorized")
 		return
 	}
+	// A v0.7.11+ cluster routes GET to the node holding the name.
+	if snapshot, ok := s.findSnapshot(team, name); ok {
+		s.writeJSON(w, http.StatusOK, snapshot)
+		return
+	}
+	for _, peer := range s.clusterSnapshotPeers() {
+		if peer == s {
+			continue
+		}
+		if snapshot, ok := peer.findSnapshot(team, name); ok {
+			s.writeJSON(w, http.StatusOK, snapshot)
+			return
+		}
+	}
+	s.writeError(w, http.StatusNotFound, "snapshot not found")
+}
+
+// findSnapshot returns the named snapshot from this node alone. "*" is the
+// admin token's view of every team, as on a real cluster.
+func (s *Server) findSnapshot(team, name string) (aerolvm.Snapshot, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if team == "*" {
 		for _, snapshots := range s.snapshots {
 			for _, snapshot := range snapshots {
 				if snapshot.Name == name {
-					s.writeJSON(w, http.StatusOK, snapshot)
-					return
+					return snapshot, true
 				}
 			}
 		}
-	} else {
-		for _, snapshot := range s.snapshots[team] {
-			if snapshot.Name == name {
-				s.writeJSON(w, http.StatusOK, snapshot)
-				return
-			}
+		return aerolvm.Snapshot{}, false
+	}
+	for _, snapshot := range s.snapshots[team] {
+		if snapshot.Name == name {
+			return snapshot, true
 		}
 	}
-	s.writeError(w, http.StatusNotFound, "snapshot not found")
+	return aerolvm.Snapshot{}, false
+}
+
+// takeSnapshot removes the named snapshot from team on this node, reporting
+// whether it was there.
+func (s *Server) takeSnapshot(team, name string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i, snapshot := range s.snapshots[team] {
+		if snapshot.Name != name {
+			continue
+		}
+		s.snapshots[team] = append(s.snapshots[team][:i], s.snapshots[team][i+1:]...)
+		return true
+	}
+	return false
+}
+
+// clusterSnapshotPeers returns the nodes a cluster-wide list covers.
+func (s *Server) clusterSnapshotPeers() []*Server {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]*Server(nil), s.snapshotPeers...)
 }
 
 func (s *Server) handleStopSandbox(w http.ResponseWriter, r *http.Request) {
@@ -992,23 +1057,54 @@ func (s *Server) handleListSnapshots(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.mu.Lock()
+	list := s.snapshotListLocked(team)
+	peers := append([]*Server(nil), s.snapshotPeers...)
+	partial := s.snapshotPartial
+	pageLimit := s.pageLimit
+	s.mu.Unlock()
+	for _, peer := range peers {
+		if peer == s {
+			continue
+		}
+		peer.mu.Lock()
+		list = append(list, peer.snapshotListLocked(team)...)
+		peer.mu.Unlock()
+	}
+	// A cluster list is name-ordered, so starting_after finds its place.
+	slices.SortFunc(list, func(a, b aerolvm.Snapshot) int { return strings.Compare(a.Name, b.Name) })
+	page, hasMore := snapshotPage(list, r.URL.Query().Get("starting_after"), snapshotLimit(r.URL.Query().Get("limit"), pageLimit))
+	s.writeJSON(w, http.StatusOK, map[string]any{"snapshots": page, "has_more": hasMore, "partial": partial})
+}
+
+// snapshotListLocked is this node's own snapshots for team; "*" is the admin
+// token's view of every team. The caller holds s.mu.
+func (s *Server) snapshotListLocked(team string) []aerolvm.Snapshot {
 	list := make([]aerolvm.Snapshot, 0)
 	if team == "*" {
 		for _, snapshots := range s.snapshots {
 			list = append(list, snapshots...)
 		}
-	} else {
-		list = append(list, s.snapshots[team]...)
+		return list
 	}
-	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
-	if limit <= 0 || (s.pageLimit > 0 && limit > s.pageLimit) {
-		limit = s.pageLimit
+	return append(list, s.snapshots[team]...)
+}
+
+// snapshotLimit resolves the page size, capping it as AerolVM does.
+func snapshotLimit(requested string, pageLimit int) int {
+	limit, _ := strconv.Atoi(requested)
+	if limit <= 0 || (pageLimit > 0 && limit > pageLimit) {
+		limit = pageLimit
 	}
+	return limit
+}
+
+// snapshotPage takes the page after a snapshot name.
+func snapshotPage(list []aerolvm.Snapshot, after string, limit int) ([]aerolvm.Snapshot, bool) {
 	if limit <= 0 {
 		limit = len(list)
 	}
 	start := 0
-	if after := r.URL.Query().Get("starting_after"); after != "" {
+	if after != "" {
 		for i, snapshot := range list {
 			if snapshot.Name == after {
 				start = i + 1
@@ -1023,10 +1119,7 @@ func (s *Server) handleListSnapshots(w http.ResponseWriter, r *http.Request) {
 	if end > len(list) {
 		end = len(list)
 	}
-	page := append([]aerolvm.Snapshot(nil), list[start:end]...)
-	hasMore := end < len(list)
-	s.mu.Unlock()
-	s.writeJSON(w, http.StatusOK, map[string]any{"snapshots": page, "has_more": hasMore})
+	return append([]aerolvm.Snapshot(nil), list[start:end]...), end < len(list)
 }
 
 func (s *Server) handleDeleteSnapshot(w http.ResponseWriter, r *http.Request) {
@@ -1036,17 +1129,21 @@ func (s *Server) handleDeleteSnapshot(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, http.StatusUnauthorized, "unauthorized")
 		return
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
 	// The admin token's own namespace is empty, as on a real cluster.
 	if team != "*" {
-		for i, snapshot := range s.snapshots[team] {
-			if snapshot.Name != name {
-				continue
-			}
-			s.snapshots[team] = append(s.snapshots[team][:i], s.snapshots[team][i+1:]...)
+		// A v0.7.11+ cluster routes DELETE to the node holding the name.
+		if s.takeSnapshot(team, name) {
 			w.WriteHeader(http.StatusNoContent)
 			return
+		}
+		for _, peer := range s.clusterSnapshotPeers() {
+			if peer == s {
+				continue
+			}
+			if peer.takeSnapshot(team, name) {
+				w.WriteHeader(http.StatusNoContent)
+				return
+			}
 		}
 	}
 	s.writeError(w, http.StatusNotFound, "snapshot not found")
