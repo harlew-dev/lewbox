@@ -36,6 +36,12 @@ UPDATE users SET password_hash = ? WHERE id = ?;
 -- password change that lands in between is never overwritten.
 UPDATE users SET password_hash = sqlc.arg(new_hash) WHERE id = sqlc.arg(id) AND password_hash = sqlc.arg(old_hash);
 
+-- name: HasPasswordHashWithPrefix :one
+-- Whether any account still has a hash of an older scheme.
+SELECT CAST(EXISTS (
+    SELECT 1 FROM users WHERE substr(password_hash, 1, length(CAST(sqlc.arg(prefix) AS TEXT))) = sqlc.arg(prefix)
+) AS BOOLEAN) AS found;
+
 -- name: DeleteUser :execrows
 -- Never deletes the last enabled instance admin; see SetUserDisabled.
 DELETE FROM users

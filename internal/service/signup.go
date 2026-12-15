@@ -49,7 +49,7 @@ func (s *Service) Signup(ctx context.Context, req SignupRequest) (token string, 
 		return "", SessionResponse{}, signupRateLimited(retry)
 	}
 
-	nu, err := prepareUser(CreateUserRequest{Email: req.Email, Password: req.Password})
+	nu, err := prepareUser(ctx, CreateUserRequest{Email: req.Email, Password: req.Password})
 	if err != nil {
 		return "", SessionResponse{}, err
 	}

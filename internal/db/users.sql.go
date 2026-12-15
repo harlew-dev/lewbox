@@ -120,6 +120,20 @@ func (q *Queries) GetUserByID(ctx context.Context, id string) (User, error) {
 	return i, err
 }
 
+const hasPasswordHashWithPrefix = `-- name: HasPasswordHashWithPrefix :one
+SELECT CAST(EXISTS (
+    SELECT 1 FROM users WHERE substr(password_hash, 1, length(CAST(?1 AS TEXT))) = ?1
+) AS BOOLEAN) AS found
+`
+
+// Whether any account still has a hash of an older scheme.
+func (q *Queries) HasPasswordHashWithPrefix(ctx context.Context, prefix string) (bool, error) {
+	row := q.db.QueryRowContext(ctx, hasPasswordHashWithPrefix, prefix)
+	var found bool
+	err := row.Scan(&found)
+	return found, err
+}
+
 const listUsers = `-- name: ListUsers :many
 SELECT id, email, password_hash, instance_admin, disabled, created_at FROM users ORDER BY email
 `

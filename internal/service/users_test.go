@@ -13,8 +13,9 @@ import (
 )
 
 func TestMain(m *testing.M) {
-	// Keep tests fast; the encoding is the same at any iteration count.
-	passwordIterations = 1000
+	// Keep tests fast; the encoding is the same at any cost.
+	passwordParams = argon2Params{memory: 64, time: 1, threads: 1}
+	legacyPasswordIterations = 1000
 	os.Exit(m.Run())
 }
 
@@ -75,24 +76,32 @@ func wantCode(t *testing.T, err error, code Code) *Error {
 }
 
 func TestPasswordEncoding(t *testing.T) {
-	hash, err := hashPassword(testPassword)
+	ctx := context.Background()
+	hash, err := hashPassword(ctx, testPassword)
 	if err != nil {
 		t.Fatal(err)
 	}
-	parts := strings.Split(hash, "$")
-	if len(parts) != 4 || parts[0] != "pbkdf2-sha256" || parts[1] != "1000" {
+	if !strings.HasPrefix(hash, "$argon2id$v=19$m=64,t=1,p=1$") {
 		t.Fatalf("hash = %q", hash)
 	}
-	ok, err := verifyPassword(hash, testPassword)
-	if err != nil || !ok {
-		t.Errorf("verify right password = %v, %v", ok, err)
+	for _, encoded := range []string{hash, legacyHash(t, testPassword)} {
+		ok, err := verifyPassword(ctx, encoded, testPassword)
+		if err != nil || !ok {
+			t.Errorf("verify right password against %q = %v, %v", encoded, ok, err)
+		}
+		ok, err = verifyPassword(ctx, encoded, "not-"+testPassword)
+		if err != nil || ok {
+			t.Errorf("verify wrong password against %q = %v, %v", encoded, ok, err)
+		}
 	}
-	ok, err = verifyPassword(hash, "not-"+testPassword)
-	if err != nil || ok {
-		t.Errorf("verify wrong password = %v, %v", ok, err)
-	}
-	for _, bad := range []string{"", "plain", "pbkdf2-sha256$0$AA$AA", "pbkdf2-sha256$x$AA$AA", "md5$1$AA$AA"} {
-		if _, err := verifyPassword(bad, testPassword); !errors.Is(err, errBadPasswordHash) {
+	for _, bad := range []string{
+		"", "plain", "pbkdf2-sha256$0$AA$AA", "pbkdf2-sha256$x$AA$AA", "pbkdf2-sha256$1$AA", "md5$1$AA$AA",
+		"$argon2id$v=18$m=64,t=1,p=1$AA$AA", "$argon2i$v=19$m=64,t=1,p=1$AA$AA",
+		"$argon2id$v=19$m=64,t=0,p=1$AA$AA", "$argon2id$v=19$m=64,t=1,p=0$AA$AA", "$argon2id$v=19$m=0,t=1,p=1$AA$AA",
+		"$argon2id$v=19$m=64,t=1,p=1x$AA$AA", "$argon2id$v=19$m=64,t=1,p=1$$AA",
+		"$argon2id$v=19$m=4294967295,t=1,p=1$AA$AA", "$argon2id$v=19$m=64,t=4294967295,p=1$AA$AA", "$argon2id$v=19$m=64,t=1,p=1$AA$",
+	} {
+		if _, err := verifyPassword(ctx, bad, testPassword); !errors.Is(err, errBadPasswordHash) {
 			t.Errorf("verifyPassword(%q) err = %v", bad, err)
 		}
 	}
@@ -106,8 +115,10 @@ func TestPasswordRules(t *testing.T) {
 	}{
 		{"short", strings.Repeat("a", 11), true},
 		{"minimum", strings.Repeat("a", 12), false},
-		{"maximum", strings.Repeat("a", 256), false},
-		{"too long", strings.Repeat("a", 257), true},
+		{"short in characters", strings.Repeat("é", 11), true},
+		{"maximum", strings.Repeat("a", 128), false},
+		{"too long", strings.Repeat("a", 129), true},
+		{"too long in bytes", strings.Repeat("é", 65), true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

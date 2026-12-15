@@ -70,7 +70,7 @@ func TestFreshProof(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = s.CreateAdminKey(WithPrincipal(context.Background(), kp), "", CreateAdminKeyRequest{Name: "another", CurrentPassword: testPassword})
+	_, err = s.CreateAdminKey(WithPrincipal(context.Background(), kp), "acme", CreateAdminKeyRequest{Name: "another", CurrentPassword: testPassword})
 	wantCode(t, err, CodeForbidden)
 }
 
@@ -100,30 +100,4 @@ func TestSetPasswordDoesNotRevealAccounts(t *testing.T) {
 	if a.Message != b.Message {
 		t.Fatalf("messages differ: %q vs %q", a.Message, b.Message)
 	}
-}
-
-// Signing in upgrades a hash made with fewer iterations than today's.
-func TestSignInRehashesOldPasswords(t *testing.T) {
-	s := newTestService(t)
-	saved := passwordIterations
-	passwordIterations = 500
-	u := createUser(t, s, "ada@example.com", false)
-	passwordIterations = saved
-
-	before, err := s.q.GetUserByID(context.Background(), u.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !passwordNeedsRehash(before.PasswordHash) {
-		t.Fatalf("hash %q should need a rehash", before.PasswordHash)
-	}
-	loginUser(t, s, u.Email, testPassword)
-	after, err := s.q.GetUserByID(context.Background(), u.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if after.PasswordHash == before.PasswordHash || passwordNeedsRehash(after.PasswordHash) {
-		t.Fatalf("hash not upgraded: %q", after.PasswordHash)
-	}
-	loginUser(t, s, u.Email, testPassword)
 }

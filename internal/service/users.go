@@ -116,7 +116,7 @@ func (s *Service) CreateUser(ctx context.Context, req CreateUserRequest) (User, 
 	if _, err := requireAdmin(ctx); err != nil {
 		return User{}, err
 	}
-	nu, err := prepareUser(req)
+	nu, err := prepareUser(ctx, req)
 	if err != nil {
 		return User{}, err
 	}
@@ -143,7 +143,7 @@ func (s *Service) CreateUser(ctx context.Context, req CreateUserRequest) (User, 
 // createUser does the work of CreateUser without a permission check, so
 // BootstrapAdmin can call it before any account exists.
 func (s *Service) createUser(ctx context.Context, req CreateUserRequest) (User, error) {
-	nu, err := prepareUser(req)
+	nu, err := prepareUser(ctx, req)
 	if err != nil {
 		return User{}, err
 	}
@@ -160,7 +160,7 @@ type newUser struct {
 // prepareUser validates an account and hashes its password. The hash is slow
 // on purpose, so callers run it before opening a transaction: SQLite holds
 // its one write lock for a transaction's whole life.
-func prepareUser(req CreateUserRequest) (newUser, error) {
+func prepareUser(ctx context.Context, req CreateUserRequest) (newUser, error) {
 	email, err := normalizeEmail(req.Email)
 	if err != nil {
 		return newUser{}, err
@@ -168,7 +168,7 @@ func prepareUser(req CreateUserRequest) (newUser, error) {
 	if err := validatePassword(req.Password); err != nil {
 		return newUser{}, err
 	}
-	hash, err := hashPassword(req.Password)
+	hash, err := hashPassword(ctx, req.Password)
 	if err != nil {
 		return newUser{}, err
 	}
@@ -415,7 +415,7 @@ func (s *Service) SetPassword(ctx context.Context, ref string, req SetPasswordRe
 	if err := s.requireFreshProof(ctx, p, req.CurrentPassword); err != nil {
 		return User{}, err
 	}
-	hash, err := hashPassword(req.Password)
+	hash, err := hashPassword(ctx, req.Password)
 	if err != nil {
 		return User{}, err
 	}
@@ -490,11 +490,26 @@ func (s *Service) signIn(ctx context.Context, req LoginRequest, kind string, lif
 		return "", time.Time{}, db.User{}, loginRateLimited(retry)
 	}
 
+	// No account has a password this long, so it is wrong for every email and
+	// is refused before anything is looked up or hashed.
+	if len(req.Password) > passwordMaxVerifyBytes {
+		if err := s.recordLoginFailure(ctx, nil); err != nil {
+			return "", time.Time{}, db.User{}, err
+		}
+		return "", time.Time{}, db.User{}, unauthorized("email or password is wrong")
+	}
+
+	legacyStored, err := s.queries(ctx).HasPasswordHashWithPrefix(ctx, legacyPasswordPrefix+"$")
+	if err != nil {
+		return "", time.Time{}, db.User{}, fmt.Errorf("check password hashes: %w", err)
+	}
 	row, err := s.queries(ctx).GetUserByEmail(ctx, email)
 	if errors.Is(err, sql.ErrNoRows) {
-		// Burn the same work an existing account would, so timing does not
-		// reveal which emails exist.
-		_, _ = hashPassword(req.Password)
+		// Do the same work an existing account would, so timing does not
+		// reveal which emails exist. A busy server must refuse here too.
+		if _, err := checkSignInPassword(ctx, "", req.Password, legacyStored); err != nil {
+			return "", time.Time{}, db.User{}, fmt.Errorf("verify password: %w", err)
+		}
 		// Every failed attempt is recorded, known account or not, so the
 		// trail itself cannot reveal which emails exist.
 		if err := s.recordLoginFailure(ctx, nil); err != nil {
@@ -505,7 +520,7 @@ func (s *Service) signIn(ctx context.Context, req LoginRequest, kind string, lif
 	if err != nil {
 		return "", time.Time{}, db.User{}, fmt.Errorf("get user: %w", err)
 	}
-	ok, err := verifyPassword(row.PasswordHash, req.Password)
+	ok, err := checkSignInPassword(ctx, row.PasswordHash, req.Password, legacyStored)
 	if err != nil {
 		return "", time.Time{}, db.User{}, fmt.Errorf("verify password: %w", err)
 	}
@@ -526,13 +541,13 @@ func (s *Service) signIn(ctx context.Context, req LoginRequest, kind string, lif
 }
 
 // rehashPassword stores a new hash for a password that has just been
-// verified, when the stored one used fewer iterations than today's. It is
+// verified, when the stored one is PBKDF2 or cost less than today's. It is
 // best effort: a failure leaves the old hash, which still works.
 func (s *Service) rehashPassword(ctx context.Context, row db.User, password string) {
 	if !passwordNeedsRehash(row.PasswordHash) {
 		return
 	}
-	hash, err := hashPassword(password)
+	hash, err := hashPassword(ctx, password)
 	if err == nil {
 		_, err = s.queries(ctx).RehashUserPassword(ctx, db.RehashUserPasswordParams{
 			NewHash: hash,
@@ -575,9 +590,11 @@ func (s *Service) requireFreshProof(ctx context.Context, p Principal, password s
 		}
 		return loginRateLimited(retry)
 	}
-	ok, err := verifyPassword(row.PasswordHash, password)
-	if err != nil {
-		return fmt.Errorf("verify password: %w", err)
+	ok := false
+	if len(password) <= passwordMaxVerifyBytes {
+		if ok, err = verifyPassword(ctx, row.PasswordHash, password); err != nil {
+			return fmt.Errorf("verify password: %w", err)
+		}
 	}
 	if !ok {
 		p.Email = row.Email
