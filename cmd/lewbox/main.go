@@ -1,4 +1,4 @@
-// Command lewbox is the Lewbox binary: the orchestrator server and the CLI.
+// Command lewbox is the Lewbox binary: the dashboard server and the CLI.
 //
 // Every CLI command calls a backend.Backend method and prints the same JSON as
 // the service, on stdout for success and as the API's {error: {code, message}}
@@ -458,7 +458,7 @@ func newRootCmd(a *app) *cobra.Command {
 	root.PersistentFlags().StringVar(&a.contextName, "context", envOr("LEWBOX_CONTEXT", ""),
 		"which saved sign-in to use (env LEWBOX_CONTEXT)")
 	root.PersistentFlags().StringVar(&a.apiURL, "api-url", envOr("LEWBOX_API_URL", ""),
-		"talk to this Lewbox server (env LEWBOX_API_URL)")
+		"talk to this Lewbox dashboard (env LEWBOX_API_URL)")
 	root.PersistentFlags().StringVar(&a.org, "org", envOr("LEWBOX_ORG", ""),
 		"organization ID or slug for organization commands (env LEWBOX_ORG; default: lewbox org use)")
 	root.PersistentFlags().BoolVar(&a.jsonFlag, "json", os.Getenv("LEWBOX_OUTPUT") == "json",
@@ -470,6 +470,7 @@ func newRootCmd(a *app) *cobra.Command {
 
 	root.AddCommand(
 		newServeCmd(a),
+		newDashboardCmd(a),
 		newOrchestratorCmd(a),
 		newHealthCmd(a),
 		newLoginCmd(a),
@@ -1180,7 +1181,7 @@ func serve(ctx context.Context, addr string, h http.Handler, log *slog.Logger) e
 
 	errc := make(chan error, 1)
 	go func() {
-		log.Info("orchestrator listening", "addr", addr, "version", version)
+		log.Info("dashboard listening", "addr", addr, "version", version)
 		errc <- srv.ListenAndServe()
 	}()
 

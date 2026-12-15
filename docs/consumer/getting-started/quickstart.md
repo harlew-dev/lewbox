@@ -54,7 +54,7 @@ console.log(r.stdout)
 await sb.destroy()
 ```
 
-The sandbox shows up under **Sandboxes** in the portal. From there you can stop or delete it, and see its snapshots, without opening a terminal.
+The sandbox shows up under **Sandboxes** in the dashboard. From there you can stop or delete it, and see its snapshots, without opening a terminal.
 
 ## Next
 

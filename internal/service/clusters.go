@@ -1056,7 +1056,7 @@ func shellQuote(s string) string {
 }
 
 // CheckAllClusters checks every cluster as the local principal. It is used by
-// the orchestrator's background loop and returns a joined error.
+// the dashboard's background loop and returns a joined error.
 func (s *Service) CheckAllClusters(ctx context.Context) error {
 	ctx = WithPrincipal(ctx, LocalPrincipal())
 	rows, err := s.queries(ctx).ListClusters(ctx)

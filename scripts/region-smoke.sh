@@ -30,7 +30,7 @@ Environment:
 Expected limits (the workspace's plan; 0 or "unlimited" skips that axis):
   --max-sandboxes N          env SMOKE_MAX_SANDBOXES
   --max-cpu N                env SMOKE_MAX_CPU       (vCPUs, may be fractional)
-  --max-memory-mb N          env SMOKE_MAX_MEMORY_MB (MB; the portal shows MB/1024 as "GB")
+  --max-memory-mb N          env SMOKE_MAX_MEMORY_MB (MB; the customer dashboard shows MB/1024 as "GB")
 
 Long-lived set (one sandbox "smoke-persist" and one snapshot "smoke-persist-snap"):
   --persist                  create the set if it is missing. When the set exists,

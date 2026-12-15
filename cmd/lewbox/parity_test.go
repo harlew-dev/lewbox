@@ -29,7 +29,7 @@ import (
 )
 
 // env is one database shared by an HTTP server and CLI invocations, the way
-// `lewbox orchestrator` and `lewbox node ...` share one file.
+// `lewbox dashboard` and `lewbox node ...` share one file.
 type env struct {
 	t      *testing.T
 	dbPath string

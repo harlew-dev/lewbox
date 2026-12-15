@@ -57,13 +57,13 @@ printf '%s' "$LEWBOX_API_KEY" | lewbox login https://lewbox.acme.dev --key-stdin
 
 ## 3. First run: `lewbox onboard`
 
-`onboard` asks only for what isn't set up yet, so it is safe to run again. It is a guided wrapper around `login`, `install`, `node add` and `orchestrator enable`, and it prints each command it runs, so you can see what to script later.
+`onboard` asks only for what isn't set up yet, so it is safe to run again. It is a guided wrapper around `login`, `install`, `node add` and `dashboard enable`, and it prints each command it runs, so you can see what to script later.
 
 ```
 $ lewbox onboard
 Where is your Lewbox?
-  › On this machine (start an orchestrator here)
-    A Lewbox server (https://…)
+  › On this machine (start a dashboard here)
+    A Lewbox dashboard (https://…)
 
 Run sandboxes on this machine too?
   › Yes, install AerolVM here
@@ -84,7 +84,7 @@ Cluster
 …
 → lewbox install --mode local
 → lewbox node add lab-1
-→ lewbox orchestrator enable --port 8080
+→ lewbox dashboard enable --port 8080
 ✓ Node "lab-1" is in cluster "lab-1". Next: lewbox node list
 ```
 
@@ -109,7 +109,7 @@ The pattern is `lewbox <noun> <verb> [args] [flags]`, the same as `gh` and `dock
   - `create` means "make something new in Lewbox": a workspace, a key, an account.
 - A command that takes `<id|name>` accepts either. Names can never be valid IDs, so there's no ambiguity.
 - Machine-wide commands have no noun: `onboard`, `install`, `update`, `login`, `logout`, `whoami`, `status`, `version`, `completion`, `serve`.
-- `lewbox serve` is the one shortcut: it is `lewbox orchestrator serve`. We don't add more shortcuts unless a command is typed many times a day.
+- `lewbox serve` is the one shortcut: it is `lewbox dashboard serve`. We don't add more shortcuts unless a command is typed many times a day.
 
 ### 4.2 Output
 
@@ -148,14 +148,14 @@ Precedence (MVP §14): flags, then `LEWBOX_*`, then the config file, then defaul
 | Flag | Env | Meaning |
 |---|---|---|
 | `--context <name>` | `LEWBOX_CONTEXT` | Which saved sign-in to use (§6) |
-| `--api-url <url>` | `LEWBOX_API_URL` | Talk to this Lewbox server. Overrides the context |
+| `--api-url <url>` | `LEWBOX_API_URL` | Talk to this Lewbox dashboard. Overrides the context |
 | `--org <id\|slug>` | `LEWBOX_ORG` | Organization. Overrides the context's default (`org use`) |
 | `--json` | `LEWBOX_OUTPUT=json` | JSON output (on automatically when stdout isn't a terminal) |
 | `--yes`, `-y` | | Skip confirmations. Required for destructive commands in JSON mode |
 | `--db <path>` | `LEWBOX_DB` | Local database (local mode only). Built (SQLite today; Postgres is `--database-url` from M1) |
 | `--no-update-check` | `LEWBOX_NO_UPDATE_CHECK=1` | No update notice |
 
-Flags for `orchestrator serve` (also accepted by `serve` and `orchestrator enable`):
+Flags for `dashboard serve` (also accepted by `serve` and `dashboard enable`):
 
 | Flag | Env | Default | Meaning |
 |---|---|---|---|
@@ -169,7 +169,7 @@ Flags for `orchestrator serve` (also accepted by `serve` and `orchestrator enabl
 
 This is how the "same code, two entry points" rule from the first build carries over to a remote CLI.
 
-- **Local mode.** It is on when there is no `--api-url` and no signed-in context, or with `--context local`. Commands call `internal/service` in-process, against the database. This is what's built. It is for the machine that runs the orchestrator. **Anyone who can open the database is an instance admin**, so local mode has no sign-in. This is how the first account is made: `lewbox user create you@acme.dev --instance-admin` on the orchestrator host.
+- **Local mode.** It is on when there is no `--api-url` and no signed-in context, or with `--context local`. Commands call `internal/service` in-process, against the database. This is what's built. It is for the machine that runs the dashboard. **Anyone who can open the database is an instance admin**, so local mode has no sign-in. This is how the first account is made: `lewbox user create you@acme.dev --instance-admin` on the dashboard host.
 - **Remote mode** (`--api-url`, or after `lewbox login`). Commands call the same routes over HTTP with a small client, using the saved session or admin key.
 
 The request and response types come from `internal/service`, so both modes print the same bytes.
@@ -182,7 +182,7 @@ Commands that change this machine (`install`, `node add`, `update --aerolvm`) wo
 
 ## 6. Sign-in and stored settings
 
-- `lewbox login [<url>]` prompts for email and password, and saves a CLI session token. `--password-stdin` reads the password from stdin. `--token` saves a token instead: an access token (`lbp_…`, D38) or an admin key (`lba_…`, MVP §2). On its own it reads stdin, or prompts without echo, so the token never shows up in `ps`. `--key-stdin` is its older, hidden name. A browser and device-code sign-in comes when the console has one.
+- `lewbox login [<url>]` prompts for email and password, and saves a CLI session token. `--password-stdin` reads the password from stdin. `--token` saves a token instead: an access token (`lbp_…`, D38) or an admin key (`lba_…`, MVP §2). On its own it reads stdin, or prompts without echo, so the token never shows up in `ps`. `--key-stdin` is its older, hidden name. A browser and device-code sign-in comes when the dashboard has one.
 - Each sign-in is saved as a **context**: a name, the API URL, the token and a default organization. `login` names it after the host (`lewbox.acme.dev`) unless you pass `--context-name`. `context use` switches between them. `local` is a built-in context that is always there.
 - `lewbox logout` ends the session on the server and deletes the token. `--all` does that for every context.
 - `lewbox whoami` shows the account, the organization and the role you'd act as.
@@ -201,7 +201,7 @@ The server checks every permission. The CLI only shows a clear message on `forbi
 | `cluster add\|update\|remove\|upgrade`, `cluster join-command`, `node add` (it mints a join token), `node drain\|remove`, `member …`, `admin-key …` | Organization `owner` or `admin` |
 | `workspace …`, `key …`, `limit …`, `credits grant`, `webhook …` | Organization `owner` or `admin` (and admin keys) |
 | Every `list` and `get` | Any organization member, `viewer` and up |
-| `install`, `update`, `orchestrator …` | Whoever is on the machine, with `sudo` where needed. No Lewbox role, because they don't change Lewbox data. `node add` does, so it needs the role above |
+| `install`, `update`, `dashboard …` | Whoever is on the machine, with `sudo` where needed. No Lewbox role, because they don't change Lewbox data. `node add` does, so it needs the role above |
 
 ---
 

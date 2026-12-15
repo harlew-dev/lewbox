@@ -1,6 +1,6 @@
 ---
 title: Sign in
-description: Sign in to an orchestrator from any machine, switch between orchestrators with contexts, and use Lewbox from scripts and CI.
+description: Sign in to a dashboard from any machine, switch between dashboards with contexts, and use Lewbox from scripts and CI.
 order: 1
 section: Accounts
 ---
@@ -11,9 +11,9 @@ section: Accounts
 lewbox login https://lewbox.example.com
 ```
 
-It asks for your email and password, then saves the session as a **context** and makes it current. Every later command goes to that orchestrator.
+It asks for your email and password, then saves the session as a **context** and makes it current. Every later command goes to that dashboard.
 
-The orchestrator must be reachable from this machine. `lewbox serve` listens on `127.0.0.1:8080` by default; for other machines, put TLS in front of it or run it with `--listen :8080`. See [Run the orchestrator](../setup/run-the-orchestrator.md#start-it).
+The dashboard must be reachable from this machine. `lewbox serve` listens on `127.0.0.1:8080` by default; for other machines, put TLS in front of it or run it with `--listen :8080`. See [Run the dashboard](../setup/run-the-dashboard.md#start-it).
 
 ```bash
 lewbox whoami
@@ -30,17 +30,17 @@ Sessions last 30 days. `lewbox logout` ends the session and deletes the saved to
 
 ## In a browser
 
-The orchestrator also has a web console. Open `http://your-host:8080/` (or `http://localhost:8080/` on the orchestrator's own machine, by default) and sign in with the same email and password:
+The dashboard also has a web UI. Open `http://your-host:8080/` (or `http://localhost:8080/` on the dashboard's own machine, by default) and sign in with the same email and password:
 
 ```text
 http://your-host:8080/
 ```
 
-The browser gets its own session cookie, separate from the CLI's saved session. It lasts 7 days at most and ends after 12 hours idle, so you may need to sign in again sooner there. See [Use the web console](../getting-started/web-console.md).
+The browser gets its own session cookie, separate from the CLI's saved session. It lasts 7 days at most and ends after 12 hours idle, so you may need to sign in again sooner there. See [Use the dashboard](../getting-started/use-the-dashboard.md).
 
 ## Contexts
 
-A context is one orchestrator you've signed in to. Its name defaults to the URL's host; choose one with `--context-name`.
+A context is one dashboard you've signed in to. Its name defaults to the URL's host; choose one with `--context-name`.
 
 ```bash
 lewbox context list
@@ -59,9 +59,9 @@ lewbox --context local node list            # one command, another context
 lewbox context remove staging               # forget it and its token
 ```
 
-`local` always exists: it opens this machine's own orchestrator database directly, with no sign-in. That's for the machine that runs `lewbox serve`.
+`local` always exists: it opens this machine's own dashboard database directly, with no sign-in. That's for the machine that runs `lewbox serve`.
 
-## Which orchestrator a command uses
+## Which dashboard a command uses
 
 The first of these that's set wins:
 

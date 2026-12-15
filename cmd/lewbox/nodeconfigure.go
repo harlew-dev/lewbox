@@ -248,7 +248,7 @@ func (a *app) configureNode(ctx context.Context, b backend.Backend, state *machi
 	return out, nil
 }
 
-// reportNodeName is the orchestrator's name for this machine. It is the
+// reportNodeName is the dashboard's name for this machine. It is the
 // state's name, except in local mode: AerolVM outside cluster mode names its
 // only member "standalone", so the one-node cluster's single node is this
 // machine whatever it is called.

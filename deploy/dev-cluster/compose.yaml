@@ -1,11 +1,11 @@
-# Lewbox dev cluster: one orchestrator and two (or three) machines that each
+# Lewbox dev cluster: one dashboard and two (or three) machines that each
 # run their own AerolVM node, on a private network. See README.md.
 #
 #   ./dev.sh up        # build and start everything
 #   ./dev.sh cluster   # install AerolVM on node-1 and node-2 and make a cluster
 #
 # Host ports (all on 127.0.0.1):
-#   8080        orchestrator API             (LEWBOX_DEV_PORT)
+#   8080        dashboard API                (LEWBOX_DEV_PORT)
 #   21201..3    node-N AerolVM API (21212)
 #   8001..3     node-N sandbox URLs (80)
 
@@ -26,7 +26,7 @@ x-node: &node
   environment:
     # `lewbox install` and `node add` take AerolVM from here, not GitHub.
     LEWBOX_AEROLVM_FROM: /opt/aerolvm
-  depends_on: [orchestrator]
+  depends_on: [dashboard]
 
 services:
   # An S3-compatible bucket for storage profiles (archived sandboxes). RustFS,
@@ -43,18 +43,18 @@ services:
       lewbox:
         ipv4_address: 172.30.0.20
 
-  orchestrator:
+  dashboard:
     image: lewbox:dev
     build:
       context: ../..
       dockerfile: deploy/dev-cluster/Dockerfile
-      target: orchestrator
+      target: dashboard
     command: ["serve", "--port", "8080", "--check-interval", "30s", "--sync-interval", "5s"]
     environment:
       LEWBOX_BOOTSTRAP_ADMIN_EMAIL: ${LEWBOX_DEV_EMAIL:-admin@lewbox.dev}
       LEWBOX_BOOTSTRAP_ADMIN_PASSWORD: ${LEWBOX_DEV_PASSWORD:-dev-password-123}
     volumes:
-      - orchestrator-data:/data
+      - dashboard-data:/data
     ports:
       - "127.0.0.1:${LEWBOX_DEV_PORT:-8080}:8080"
     networks:
@@ -94,5 +94,5 @@ networks:
         - subnet: 172.30.0.0/24
 
 volumes:
-  orchestrator-data:
+  dashboard-data:
   storage-data:

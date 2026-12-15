@@ -101,7 +101,7 @@ s=$(admin PATCH /v0/settings -d "{\"signup\":\"open\",\"default_plan\":\"$plan\"
 expect "sign-up open, plan and region are the defaults" ".signup == \"open\" and .default_plan == \"$plan\" and .default_region == \"$CLUSTER\"" "$s"
 expect "the public instance info says so" '.signup == "open"' "$(curl -fsS "$API/v0/instance")"
 
-# The operator creates a customer the way the console's New customer form does:
+# The operator creates a customer the way the admin dashboard's New customer form does:
 # the account, the workspace with it as owner, and (optionally) a region plan.
 new_customer() {
 	local who="$1" region="$2" email="$1-$RUN@e2e.dev"
@@ -251,7 +251,7 @@ eventually 60 "a has usage" has_usage a
 # The mirror can lag a sync pass behind the cluster, so give it a few passes.
 overview_ok() { admin GET /v0/overview | jq -e '.customers.total >= 2 and .sandboxes.running >= 1'; }
 eventually 30 "overview counts customers and running sandboxes" overview_ok
-# The first health sample comes with the first check after the orchestrator starts.
+# The first health sample comes with the first check after the dashboard starts.
 has_health() { admin GET "/v0/clusters/$CLUSTER/health?days=30" | jq -e '(.cluster.days | length == 30) and ([.cluster.days[] | select(.uptime != null)] | length >= 1) and (.nodes | length >= 1)'; }
 eventually 90 "the cluster has health history" has_health
 expect "and node metrics" '[.nodes[].data[]] | length >= 1' "$(admin GET "/v0/clusters/$CLUSTER/metrics?range=24h")"

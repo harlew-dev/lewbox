@@ -93,7 +93,7 @@ func newAddNodeCmd(a *app) *cobra.Command {
 		Short:   "Start a cluster here, join one, or register a node by URL",
 		Long: "Without --url this starts a new cluster on this machine or joins one.\n" +
 			"`node add <name> --url <url>` keeps the old behaviour and only calls\n" +
-			"the orchestrator.",
+			"the dashboard.",
 		Example: "  lewbox node add node-1 --new-cluster lab\n" +
 			"  lewbox node add node-2 --cluster node-1\n" +
 			"  lewbox node add eu-west-1 --url https://eu-west-1.internal:8443",
@@ -244,7 +244,7 @@ func (a *app) startCluster(ctx context.Context, b backend.Backend, state machine
 	// The cluster record, when it exists, names the runtime its create policy
 	// allows and its advanced settings; before the first registration only
 	// this install knows them. Never write defaults over a registered
-	// cluster's settings, and fail closed when the orchestrator can't answer.
+	// cluster's settings, and fail closed when the dashboard can't answer.
 	if _, err := b.GetCluster(ctx, slug); err == nil {
 		settings, err := b.ClusterNodeSettings(ctx, slug)
 		if err != nil {
@@ -259,7 +259,7 @@ func (a *app) startCluster(ctx context.Context, b backend.Backend, state machine
 	}
 	if _, err := b.GetCluster(ctx, slug); err == nil {
 		// This cluster is already registered. Re-running init is safe, but
-		// minting again would revoke the token the orchestrator stored, so
+		// minting again would revoke the token the dashboard stored, so
 		// only check the cluster.
 		detail, err := b.CheckCluster(ctx, slug)
 		if err != nil {
@@ -289,14 +289,14 @@ func (a *app) startCluster(ctx context.Context, b backend.Backend, state machine
 	if endpointURL == "" {
 		endpointURL = adminURL
 	}
-	// A new domain usually doesn't resolve yet: the orchestrator creates its
+	// A new domain usually doesn't resolve yet: the dashboard creates its
 	// records once the cluster is registered. Tell it where this node is so
 	// registration doesn't depend on DNS.
 	var adminIP string
 	if state.Mode == machine.ModeDomain && adminURL == state.APIURL() {
 		ip, err := a.localPublicIP(ctx, token, name)
 		if err != nil {
-			a.say("  ! couldn't read this node's public IP (%v); the orchestrator will look up %s", err, state.Domain)
+			a.say("  ! couldn't read this node's public IP (%v); the dashboard will look up %s", err, state.Domain)
 		} else {
 			adminIP = ip
 			a.say("  ✓ this node's public IP is %s", ip)
@@ -378,7 +378,7 @@ func (a *app) joinNode(ctx context.Context, b backend.Backend, state machine.Sta
 	if err != nil {
 		return err
 	}
-	a.say("  ✓ join token from the orchestrator (single use, expires in 15m)")
+	a.say("  ✓ join token from the dashboard (single use, expires in 15m)")
 	if len(join.JoinURLs) == 0 {
 		return preconditionError("cluster %q returned no join URL", resolved.Slug)
 	}

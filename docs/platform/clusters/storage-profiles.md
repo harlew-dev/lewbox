@@ -117,7 +117,7 @@ Run `lewbox node configure` on each node to catch up. A profile change does not 
 
 ## Archive stopped sandboxes
 
-`stop_policy` is `keep` (the default: stopped sandboxes stay on their node) or `archive`, which needs a storage profile. On an `archive` cluster **every** stopped customer sandbox is archived; stopped sandboxes do not persist there, and the portal and the customer docs say so.
+`stop_policy` is `keep` (the default: stopped sandboxes stay on their node) or `archive`, which needs a storage profile. On an `archive` cluster **every** stopped customer sandbox is archived; stopped sandboxes do not persist there, and the customer dashboard and the customer docs say so.
 
 The archiver runs beside the sync loop, at most two rows at once per cluster. For one sandbox:
 
@@ -196,4 +196,4 @@ Renaming a profile and changing its credentials do not move any data, so they ar
 
 ## Next
 
-Any node in the cluster can bring an archive back, and customers restore and delete them with `lewbox archive` or the console. [What Lewbox changes](../reference/what-lewbox-changes.md#the-snapshot-registry) lists what runs on each node.
+Any node in the cluster can bring an archive back, and customers restore and delete them with `lewbox archive` or the customer dashboard. [What Lewbox changes](../reference/what-lewbox-changes.md#the-snapshot-registry) lists what runs on each node.

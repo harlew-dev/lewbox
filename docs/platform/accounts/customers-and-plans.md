@@ -36,7 +36,7 @@ lewbox setup-link list
 lewbox setup-link revoke <id>
 ```
 
-The command prints the `lbs_…` token once and the `/setup/<token>` path to send, prefixed by the server URL when the CLI knows it. `--expires` defaults to `7d`, in whole hours from `1h` to `720h`. The console's setup-link form creates the same thing.
+The command prints the `lbs_…` token once and the `/setup/<token>` path to send, prefixed by the server URL when the CLI knows it. `--expires` defaults to `7d`, in whole hours from `1h` to `720h`. The admin dashboard's setup-link form creates the same thing.
 
 The public page shows the instance, plan and region **names**, never slugs or who claimed it. When the person signs up with the token, the link is claimed by their new account. Creating a workspace with the same token consumes it and subscribes the link's plan in its region; reusing it then fails with `422`. A link is `unused`, `claimed`, `used` or `expired`; `revoke` deletes an unused one, and a used link cannot be revoked (`409`). Each link works once, so hand out one per customer.
 

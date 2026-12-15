@@ -1,12 +1,12 @@
 # Lewbox dev cluster
 
-A Lewbox orchestrator and two (or three) machines that each run a real AerolVM node, all in Docker on one host. Use it to try the CLI end to end: sign in, install AerolVM, start a cluster, join nodes, remove them. The user-facing walkthrough is [Try it with Docker](../../docs/getting-started/try-with-docker.md); this page has the details.
+A Lewbox dashboard and two (or three) machines that each run a real AerolVM node, all in Docker on one host. Use it to try the CLI end to end: sign in, install AerolVM, start a cluster, join nodes, remove them. The user-facing walkthrough is [Try it with Docker](../../docs/getting-started/try-with-docker.md); this page has the details.
 
 Each node container is a small "machine": Ubuntu 24.04 with systemd as PID 1 and **its own Docker engine**. Its sandboxes stay inside it, apart from the host's Docker and from the other nodes. Nothing AerolVM is baked into the image. `lewbox install` runs AerolVM's real installer inside the container, as it would on a server.
 
 ```
  host (127.0.0.1)
-   :8080 ──────► orchestrator   172.30.0.10   lewbox serve (SQLite in a volume)
+   :8080 ──────► dashboard      172.30.0.10   lewbox serve (SQLite in a volume)
    :21201 ─────► node-1         172.30.0.11   systemd + dockerd + sandboxd + caddy
    :21202 ─────► node-2         172.30.0.12   systemd + dockerd + sandboxd + caddy
    :21203 ─────► node-3         172.30.0.13   (optional: ./dev.sh up --three)
@@ -33,12 +33,12 @@ cd deploy/dev-cluster
 
 ```bash
 # on node-1
-lewbox login http://orchestrator:8080 --email admin@lewbox.dev
+lewbox login http://dashboard:8080 --email admin@lewbox.dev
 lewbox install --public-host 172.30.0.11
 lewbox node add node-1 --new-cluster lab
 
 # on node-2
-lewbox login http://orchestrator:8080 --email admin@lewbox.dev
+lewbox login http://dashboard:8080 --email admin@lewbox.dev
 lewbox install --public-host 172.30.0.12
 lewbox node add node-2 --cluster node-1      # the cluster that node-1 is in
 ```
@@ -51,25 +51,25 @@ Other commands:
 |---|---|
 | `./dev.sh lewbox node-1 cluster get lab` | Run any `lewbox` command on a node |
 | `./dev.sh shell node-2` | A shell on a node, as the `lewbox` user (it has passwordless sudo) |
-| `./dev.sh logs` / `./dev.sh logs node-1` | Follow the orchestrator's log, or `sandboxd`'s on a node |
+| `./dev.sh logs` / `./dev.sh logs node-1` | Follow the dashboard's log, or `sandboxd`'s on a node |
 | `./dev.sh up --three` | Also start node-3, for a three-voter cluster |
 | `./dev.sh cluster --runtime firecracker` | Install the nodes for Firecracker instead of Docker (below) |
-| `./dev.sh seed` | Fill the console with a customer, workspace, key and sandboxes (idempotent) |
+| `./dev.sh seed` | Fill the dashboard with a customer, workspace, key and sandboxes (idempotent) |
 | `./dev.sh down` | Stop everything and delete the dev cluster's volumes |
 | `./archives.sh` | Storage profiles and archived sandboxes against a running cluster (the `storage` service is an S3-compatible bucket, RustFS, at `172.30.0.20:9000`) |
 | `./e2e.sh` | The end-to-end test (below) |
 
-From the host you can also use the orchestrator directly: `lewbox login http://127.0.0.1:8080`. Each node's AerolVM API is published on `127.0.0.1:2120N`.
+From the host you can also use the dashboard directly: `lewbox login http://127.0.0.1:8080`. Each node's AerolVM API is published on `127.0.0.1:2120N`.
 
 ## Seed data
 
-`./dev.sh seed` fills a running instance so the console is not empty:
+`./dev.sh seed` fills a running instance so the dashboard is not empty:
 
 - `admin@example.com` (instance admin) and `customer@example.com`, both with password `password1234`;
 - plan `dev` (8 sandboxes, 8 vCPUs, 8 GB), workspace "Acme Dev" (`acme-dev`) owned by the customer and subscribed to `lab`;
 - sandbox key `seed`, sandboxes `seed-api`, `seed-worker`, `seed-runner` (running) and `seed-idle` (stopped), and snapshot `seed-snapshot`.
 
-It prints the console URLs (`/` and `/admin`), both logins, and `SB_API_URL` / `SB_API_TOKEN` exports. The key's token is shown once, so it is saved in `.cache/seed.env` (0600). Running it again reuses everything that exists and only creates what is missing. The bootstrap admin (`admin@lewbox.dev`) and its settings are left unchanged. If key `seed` exists but `.cache/seed.env` was deleted, revoke the key in the console (or with `DELETE /v0/organizations/acme-dev/sandbox-keys/seed`) and run `./dev.sh seed` again.
+It prints the dashboard URLs (`/` and `/admin`), both logins, and `SB_API_URL` / `SB_API_TOKEN` exports. The key's token is shown once, so it is saved in `.cache/seed.env` (0600). Running it again reuses everything that exists and only creates what is missing. The bootstrap admin (`admin@lewbox.dev`) and its settings are left unchanged. If key `seed` exists but `.cache/seed.env` was deleted, revoke the key in the admin dashboard (or with `DELETE /v0/organizations/acme-dev/sandbox-keys/seed`) and run `./dev.sh seed` again.
 
 ## End-to-end test
 
@@ -87,7 +87,7 @@ It prints the console URLs (`/` and `/admin`), both logins, and `SB_API_URL` / `
 - `node add` is safe to run again;
 - a stopped cluster is reported `unreachable`, then `ready` again;
 - `node remove` needs `--yes`, removes the node from AerolVM too, and refuses the last node;
-- `update --aerolvm` upgrades a single-machine setup (node-3: local mode, orchestrator on the same machine) from v0.6.13 to the pinned release.
+- `update --aerolvm` upgrades a single-machine setup (node-3: local mode, dashboard on the same machine) from v0.6.13 to the pinned release.
 
 `--keep` leaves the cluster running afterwards. `--reuse` runs the checks against a cluster that is already up. `--runtime firecracker` runs it all on Firecracker nodes.
 

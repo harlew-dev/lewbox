@@ -21,7 +21,7 @@ Every table the migrations create is listed, including tables with no personal d
 | `organizations` | Workspace name and slug, status and its reason | The customer tenant | Until the row is removed. Lewbox exposes no command that removes a workspace | Workspace members; instance admins |
 | `memberships` | Account link, role, join time | Who belongs to a workspace and what they may do | Until the account or workspace is removed | Workspace members (through the member list); instance admins |
 | `admin_keys` | Creator link, key name, prefix and last four characters, hash, use and expiry times | `lba_` management keys for a workspace | Until revoked or the workspace is removed; revoked rows stay | Workspace owners and admins; instance admins |
-| `events` | Actor (account or key) and its email or name at the time, the target's public ID or name (an account email, workspace, plan, cluster, node, profile, sandbox or archive), the client IP, the request ID, and field-level changes (never passwords, hashes, tokens, secrets or secret digests). Failed sign-ins name the account only when it exists; rate-limit refusals hold only the budget name and the IP | The audit trail: who changed what, failed sign-ins, failed password confirmations and the first rate-limit refusal per budget key per window | 90 days by default (`--audit-retention` / `LEWBOX_AUDIT_RETENTION`; `forever` keeps them), deleted by the daily prune. IPs are not shortened before then | Instance admins only (`lewbox events`, the console's Audit trail) |
+| `events` | Actor (account or key) and its email or name at the time, the target's public ID or name (an account email, workspace, plan, cluster, node, profile, sandbox or archive), the client IP, the request ID, and field-level changes (never passwords, hashes, tokens, secrets or secret digests). Failed sign-ins name the account only when it exists; rate-limit refusals hold only the budget name and the IP | The audit trail: who changed what, failed sign-ins, failed password confirmations and the first rate-limit refusal per budget key per window | 90 days by default (`--audit-retention` / `LEWBOX_AUDIT_RETENTION`; `forever` keeps them), deleted by the daily prune. IPs are not shortened before then | Instance admins only (`lewbox events`, the admin dashboard's Audit trail) |
 | `sandbox_keys` | Creator link, key name, last four characters, upstream token ID | `avm_` keys a customer's backend uses against its cluster | Until revoked, expired, or its creator's account is removed; rows stay | Workspace members with key access; instance admins |
 | `setup_links` | Creator and claimer links, free-text note, token hash, claim and use times | Single-use onboarding links | Unused links until revoked or expired; used and expired rows stay | Instance admins; the claimer sees the workspace it created |
 | `plans` | None | Workspace limits | Until deleted; a subscribed plan is refused | Everyone (names and limits) |
@@ -53,12 +53,12 @@ Every table the migrations create is listed, including tables with no personal d
 
 | Processor or copy | What it receives |
 |---|---|
-| The VPS or machine running the orchestrator | The database, keyring, container logs and backups |
+| The VPS or machine running the dashboard | The database, keyring, container logs and backups |
 | A customer's S3-compatible bucket | Archived sandbox images and their metadata. The customer controls the bucket and its retention |
 | Cloudflare | The DNS records Lewbox creates for a cluster: FQDNs and node IPs, with the operator's token |
 | GitHub releases | The version check and release download. No account data is sent |
 
-There are no analytics, trackers or third-party scripts in the console, and one strictly necessary cookie: the session cookie (`__Host-lewbox_session`, or `lewbox_session` over plain HTTP). It is `HttpOnly`, `SameSite=Strict`, lives 7 days at most and 12 hours without a request, and carries no personal data beyond the session token.
+There are no analytics, trackers or third-party scripts in the dashboard, and one strictly necessary cookie: the session cookie (`__Host-lewbox_session`, or `lewbox_session` over plain HTTP). It is `HttpOnly`, `SameSite=Strict`, lives 7 days at most and 12 hours without a request, and carries no personal data beyond the session token.
 
 ## Retention jobs
 

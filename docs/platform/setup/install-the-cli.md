@@ -1,11 +1,11 @@
 ---
 title: Install the CLI
-description: Install lewbox on every machine that runs the orchestrator or an AerolVM node.
+description: Install lewbox on every machine that runs the dashboard or an AerolVM node.
 order: 2
 section: Set up
 ---
 
-`lewbox` is one binary: both the CLI and the orchestrator server. Install it on every machine that runs the orchestrator or that you turn into a node.
+`lewbox` is one binary: both the CLI and the dashboard. Install it on every machine that runs the dashboard or that you turn into a node.
 
 ## First: a normal user with sudo
 
@@ -39,7 +39,7 @@ Many servers (Hetzner, DigitalOcean, OVH and others) start with only `root`. If 
 
 Then log out, log back in as that user (`ssh lewbox@your-server`), and do everything below as that user. If you already installed the CLI as root, install it again: root's copy in `/root/.local/bin` isn't on the new user's `PATH`.
 
-On a machine that will run the orchestrator as a service, this login user is separate from the `lewbox-server` account the service runs as ([Run in production](run-in-production.md)).
+On a machine that will run the dashboard as a service, this login user is separate from the `lewbox-server` account the service runs as ([Run in production](run-in-production.md)).
 
 In a terminal, `sudo` asks for the password once per command. Scripts have no terminal, so for those allow passwordless `sudo`: `echo 'lewbox ALL=(ALL) NOPASSWD:ALL' | sudo tee /etc/sudoers.d/90-lewbox`.
 
@@ -70,7 +70,7 @@ Lewbox prints every privileged command before it runs it, and `lewbox install --
 
 ## Install
 
-Each release has prebuilt binaries for Linux `amd64` and `arm64`, with the web console included. You don't need Go. The install script downloads the latest, checks it against the release's `checksums.txt`, and installs it. Run it as your normal user, not root:
+Each release has prebuilt binaries for Linux `amd64` and `arm64`, with the dashboard's web UI included. You don't need Go. The install script downloads the latest, checks it against the release's `checksums.txt`, and installs it. Run it as your normal user, not root:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/harlew-dev/lewbox/main/install.sh | sh
@@ -169,7 +169,7 @@ You need **Go 1.21 or later** already installed (see the table below). From 1.21
 | Ubuntu 22.04, Debian 12 | Go 1.18 and 1.19 | Too old: `go install` fails with `invalid go version '1.27.3': must match format 1.23`. Download a release instead, or install Go from [go.dev/dl](https://go.dev/dl/) |
 
 > [!NOTE]
-> A binary from `go install` has no web console. That's fine on nodes. For the machine that runs `lewbox serve`, download a release or use [Docker](run-with-docker.md).
+> A binary from `go install` has no dashboard web UI. That's fine on nodes. For the machine that runs `lewbox serve`, download a release or use [Docker](run-with-docker.md).
 
 ### From source
 
@@ -187,7 +187,7 @@ You need Go 1.27+ and Node 24+.
    cd lewbox
    ```
 
-3. Build the web console and the binary, `bin/lewbox`:
+3. Build the dashboard's web UI and the binary, `bin/lewbox`:
 
    ```bash
    make
@@ -215,5 +215,5 @@ source <(lewbox completion bash)     # also: zsh, fish, powershell
 
 ## Next
 
-- [Run the orchestrator](run-the-orchestrator.md)
+- [Run the dashboard](run-the-dashboard.md)
 - [Quickstart](../getting-started/quickstart.md)

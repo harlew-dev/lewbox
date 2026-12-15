@@ -206,7 +206,7 @@ type HealthResponse struct {
 }
 
 // Health reports whether this Lewbox instance can serve: the process is up
-// and the database answers. The Docker HEALTHCHECK, `lewbox orchestrator
+// and the database answers. The Docker HEALTHCHECK, `lewbox dashboard
 // status` and the VPS deploy gate read it as readiness, so a public route
 // must not say more than that when the database is unreachable.
 func (s *Service) Health(ctx context.Context) (HealthResponse, error) {

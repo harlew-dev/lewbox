@@ -1,11 +1,11 @@
 ---
 title: Run on Windows (WSL2)
-description: Run the orchestrator and a one-machine AerolVM cluster inside WSL 2 on Windows 11, with Docker or Firecracker.
+description: Run the dashboard and a one-machine AerolVM cluster inside WSL 2 on Windows 11, with Docker or Firecracker.
 order: 6
 section: Set up
 ---
 
-Lewbox runs inside WSL 2 like on any Linux machine, with a few settings first. It suits one machine: the orchestrator and a one-node cluster, for development or a small lab.
+Lewbox runs inside WSL 2 like on any Linux machine, with a few settings first. It suits one machine: the dashboard and a one-node cluster, for development or a small lab.
 
 ## What you need
 
@@ -41,7 +41,7 @@ Check it inside WSL: `ls /run/systemd/system` lists files, and for Firecracker `
 
 ## 3. Install Lewbox
 
-Install the CLI as a normal user with `sudo` ([Install the CLI](install-the-cli.md)), and start the orchestrator ([Quickstart](../getting-started/quickstart.md)).
+Install the CLI as a normal user with `sudo` ([Install the CLI](install-the-cli.md)), and start the dashboard ([Quickstart](../getting-started/quickstart.md)).
 
 WSL's `eth0` address changes every time WSL restarts, so don't advertise a cluster at it. Keep everything on loopback:
 
@@ -65,9 +65,9 @@ When `/proc` says the kernel is Microsoft's, `lewbox install` adds a `wsl` check
 
 ## Reaching it from Windows
 
-WSL forwards `localhost` to Windows by default (`localhostForwarding`, on unless you turn it off), so the console and API are at `http://localhost:8080/` in a Windows browser, and AerolVM at `http://127.0.0.1:21212`.
+WSL forwards `localhost` to Windows by default (`localhostForwarding`, on unless you turn it off), so the dashboard and API are at `http://localhost:8080/` in a Windows browser, and AerolVM at `http://127.0.0.1:21212`.
 
-With mirrored networking (`networkingMode=mirrored` in `.wslconfig`), WSL shares Windows's network addresses. Then the orchestrator's address decides who reaches it: the default `127.0.0.1:8080` is this computer only, while `--listen :8080` opens it to your network. See [Run the orchestrator](run-the-orchestrator.md#start-it).
+With mirrored networking (`networkingMode=mirrored` in `.wslconfig`), WSL shares Windows's network addresses. Then the dashboard's address decides who reaches it: the default `127.0.0.1:8080` is this computer only, while `--listen :8080` opens it to your network. See [Run the dashboard](run-the-dashboard.md#start-it).
 
 ## DNS and the private-network block
 

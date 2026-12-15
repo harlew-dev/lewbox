@@ -12,7 +12,7 @@ AEROLVM_VERSION="${AEROLVM_VERSION:-$PINNED_AEROLVM_VERSION}"
 CACHE="$HERE/.cache/aerolvm"
 EMAIL="${LEWBOX_DEV_EMAIL:-admin@lewbox.dev}"
 PASSWORD="${LEWBOX_DEV_PASSWORD:-dev-password-123}"
-ORCH_URL="http://orchestrator:8080"   # as the nodes see it
+DASH_URL="http://dashboard:8080"   # as the nodes see it
 CLUSTER="${LEWBOX_DEV_CLUSTER:-lab}"
 # The cluster's runtime: docker (default) or firecracker. --runtime on up,
 # cluster and e2e sets it; e2e.sh, customers.sh and archives.sh read it.
@@ -30,7 +30,7 @@ compose() {
 		mkdir -p "$HERE/.cache"
 		{
 			echo "services:"
-			for s in orchestrator node-1 node-2 node-3; do
+			for s in dashboard node-1 node-2 node-3; do
 				echo "  $s:"
 				echo "    dns:"
 				for d in $LEWBOX_DEV_DNS; do echo "      - $d"; done
@@ -99,7 +99,7 @@ cmd_fetch() {
 cmd_build() {
 	say "building lewbox images"
 	docker build -q -f "$HERE/Dockerfile" --target node -t lewbox-node:dev "$ROOT" >/dev/null
-	docker build -q -f "$HERE/Dockerfile" --target orchestrator -t lewbox:dev "$ROOT" >/dev/null
+	docker build -q -f "$HERE/Dockerfile" --target dashboard -t lewbox:dev "$ROOT" >/dev/null
 }
 
 cmd_up() {
@@ -107,20 +107,20 @@ cmd_up() {
 	[[ "${1:-}" == "--three" ]] && profile=(--profile three)
 	cmd_fetch
 	cmd_build
-	say "starting the orchestrator and nodes"
+	say "starting the dashboard and nodes"
 	compose "${profile[@]}" up -d --no-build
 	for i in $(seq 60); do curl -fsS "http://127.0.0.1:${LEWBOX_DEV_PORT:-8080}/v0/health" >/dev/null 2>&1 && break; sleep 1; done
-	curl -fsS "http://127.0.0.1:${LEWBOX_DEV_PORT:-8080}/v0/health" >/dev/null || die "orchestrator not healthy; ./dev.sh logs orchestrator"
+	curl -fsS "http://127.0.0.1:${LEWBOX_DEV_PORT:-8080}/v0/health" >/dev/null || die "dashboard not healthy; ./dev.sh logs dashboard"
 	for n in $(compose "${profile[@]}" ps --services | grep '^node-'); do
 		for i in $(seq 60); do compose exec -T "$n" systemctl is-system-running 2>/dev/null | grep -qE 'running|degraded' && break; sleep 1; done
 	done
-	say "up. Orchestrator: http://127.0.0.1:${LEWBOX_DEV_PORT:-8080}  admin: $EMAIL / $PASSWORD"
+	say "up. Dashboard: http://127.0.0.1:${LEWBOX_DEV_PORT:-8080}  admin: $EMAIL / $PASSWORD"
 	say "next: ./dev.sh cluster   (or ./dev.sh shell node-1)"
 }
 
-# login <node> signs the node's lewbox CLI in to the orchestrator.
+# login <node> signs the node's lewbox CLI in to the dashboard.
 login() {
-	printf '%s\n' "$PASSWORD" | lb "$1" login "$ORCH_URL" --email "$EMAIL" --password-stdin --context-name dev --json >/dev/null
+	printf '%s\n' "$PASSWORD" | lb "$1" login "$DASH_URL" --email "$EMAIL" --password-stdin --context-name dev --json >/dev/null
 }
 
 # install <node> installs AerolVM on a node in IP mode.
@@ -168,7 +168,7 @@ cmd_cluster() {
 cmd_seed() { exec "$HERE/seed.sh" "$@"; }
 cmd_shell() { compose exec -u lewbox -w /home/lewbox "${1:-node-1}" bash -l; }
 cmd_lewbox() { local n="${1:-node-1}"; shift || true; lb "$n" "$@"; }
-cmd_logs() { local s="${1:-orchestrator}"; if [[ $s == orchestrator ]]; then compose logs -f orchestrator; else compose exec "$s" journalctl -u sandboxd -f; fi; }
+cmd_logs() { local s="${1:-dashboard}"; if [[ $s == dashboard ]]; then compose logs -f dashboard; else compose exec "$s" journalctl -u sandboxd -f; fi; }
 cmd_down() { compose --profile three down -v --remove-orphans; }
 cmd_ps() { compose --profile three ps; }
 cmd_compose() { compose "$@"; }
@@ -179,13 +179,13 @@ Usage: ./dev.sh <command>
 
   fetch [tag]          download AerolVM release files into .cache (default $AEROLVM_VERSION)
   build                build lewbox-node:dev and lewbox:dev
-  up [--three]         fetch, build, start the orchestrator and node-1, node-2 (and node-3)
+  up [--three]         fetch, build, start the dashboard and node-1, node-2 (and node-3)
   cluster [--runtime docker|firecracker]
                        log in, install AerolVM on every node, start cluster "$CLUSTER" on node-1, join the rest
   seed                 fill a running instance with a plan, workspace, key and sandboxes (idempotent)
   shell [node]         a shell on a node as the lewbox user (default node-1)
   lewbox <node> args   run the lewbox CLI on a node, e.g. ./dev.sh lewbox node-2 node list
-  logs [service]       follow the orchestrator's log, or sandboxd's on a node
+  logs [service]       follow the dashboard's log, or sandboxd's on a node
   ps                   show containers
   down                 stop everything and delete the dev cluster's volumes
   compose <args>       docker compose for this project (with the DNS override, if set)

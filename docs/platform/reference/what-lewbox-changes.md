@@ -28,7 +28,7 @@ Running the installer again is safe: it keeps its saved settings and the node's 
 - **New cluster:** `sudo bash install.sh … init --role <role> --node-id <name> [--advertise <ip>] --token worker=******:1m` starts AerolVM as the first node of a cluster. The join token is one Lewbox chose, valid for one minute; Lewbox joins later nodes with its own single-use tokens.
 - **Join:** `sudo bash install.sh … join <url> --token ****** --ca-cert-hash <hash> --node-id <name> --role <role>` joins, after Lewbox checks that port 7003 on the cluster is reachable.
 - Then Lewbox applies [its settings](#lewboxs-settings), and the cluster's [node settings](#the-snapshot-registry): the snapshot registry, its cleanup timer, and a changed DNS profile.
-- **New cluster only:** Lewbox reads the node's operator token (`SB_PAT_TOKEN`) with `sudo cat /etc/sandboxd/sandboxd.env`. It uses that token once, over `127.0.0.1`, to create an admin token named `lewbox-<slug>` for the orchestrator. The operator token never leaves the machine and is never stored by Lewbox.
+- **New cluster only:** Lewbox reads the node's operator token (`SB_PAT_TOKEN`) with `sudo cat /etc/sandboxd/sandboxd.env`. It uses that token once, over `127.0.0.1`, to create an admin token named `lewbox-<slug>` for the dashboard. The operator token never leaves the machine and is never stored by Lewbox.
 
 `lewbox node configure` runs the same node settings on a node that is already in a cluster.
 

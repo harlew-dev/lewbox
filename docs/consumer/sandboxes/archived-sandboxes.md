@@ -11,7 +11,7 @@ A region's [region list](../reference/management-api.md) shows its `stop_policy`
 
 ## Where archived sandboxes appear
 
-An archived sandbox shows under **Sandboxes → Snapshots** in the portal, in the same table as your snapshots, with **Archived sandbox** in its KIND column. With the CLI, use the same list:
+An archived sandbox shows under **Sandboxes → Snapshots** in the dashboard, in the same table as your snapshots, with **Archived sandbox** in its KIND column. With the CLI, use the same list:
 
 ```bash
 lewbox snapshot list
@@ -42,7 +42,7 @@ Environment variables are **not** kept: a snapshot records the disk, not what yo
 
 ## Restoring with the SDK
 
-The portal shows the archive's **registry reference**; `lewbox archive show <id>` prints it too. You can restore with either SDK by creating a sandbox whose image is that reference:
+The dashboard shows the archive's **registry reference**; `lewbox archive show <id>` prints it too. You can restore with either SDK by creating a sandbox whose image is that reference:
 
 ```ts
 const sandbox = await sb.create({ image: "<registry ref>" })

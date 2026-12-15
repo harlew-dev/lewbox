@@ -9,16 +9,16 @@ Flags win over environment variables, which win over saved settings, which win o
 
 ## Environment variables
 
-### Choosing an orchestrator
+### Choosing a dashboard
 
 | Variable | Flag | |
 |---|---|---|
 | `LEWBOX_CONTEXT` | `--context` | Saved sign-in to use |
-| `LEWBOX_API_URL` | `--api-url` | Orchestrator URL, without a saved context |
+| `LEWBOX_API_URL` | `--api-url` | Dashboard URL, without a saved context |
 | `LEWBOX_TOKEN` | | Session token to send with `LEWBOX_API_URL` |
 | `LEWBOX_OUTPUT=json` | `--json` | Always print JSON |
 
-### The orchestrator (`lewbox serve`) and local mode
+### The dashboard (`lewbox serve`) and local mode
 
 | Variable | Flag | Default |
 |---|---|---|
@@ -39,7 +39,7 @@ Flags win over environment variables, which win over saved settings, which win o
 | `LEWBOX_BOOTSTRAP_ADMIN_PASSWORD` | | Its password |
 | `LEWBOX_BOOTSTRAP_ADMIN_PASSWORD_FILE` | | Or read the password from this file |
 | `LEWBOX_DOCS_DIR` | | Development only: serve the docs from this folder instead of the embedded copy. It holds the `consumer/` and `platform/` books. Restart after editing |
-| `LEWBOX_WEB_DIR` | | Development only: serve the web console from this folder instead of the embedded build |
+| `LEWBOX_WEB_DIR` | | Development only: serve the dashboard's web UI from this folder instead of the embedded build |
 | `LEWBOX_CLOUDFLARE_API_URL` | | Development only: send DNS profile tests to this Cloudflare API base instead of `https://api.cloudflare.com/client/v4`. Tests point it at a fake |
 
 ### Machines (`install`, `node add`, `update`)
@@ -55,7 +55,7 @@ Flags win over environment variables, which win over saved settings, which win o
 
 | File | Written by | Mode |
 |---|---|---|
-| `~/.local/share/lewbox/lewbox.db` | The orchestrator, and the CLI in local mode | Your umask; the folder is `0700` |
+| `~/.local/share/lewbox/lewbox.db` | The dashboard, and the CLI in local mode | Your umask; the folder is `0700` |
 | `~/.local/share/lewbox/keyring.key` | Same, on first use | `0600`. Refused if anyone else can read it |
 | `~/.config/lewbox/config.json` | `login`, `context use` | `0600` |
 | `~/.config/lewbox/credentials.json` | `login`, `logout` | `0600` |

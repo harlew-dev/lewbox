@@ -1,7 +1,7 @@
 # Lewbox in Docker
 
 The repo root has the production `Dockerfile` and `compose.yaml` for the
-orchestrator (API, web console and docs). The user guide is
+dashboard (API, web UI and docs). The user guide is
 [Run with Docker](../../docs/setup/run-with-docker.md); this page is the
 contributor's short version.
 

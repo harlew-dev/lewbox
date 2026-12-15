@@ -15,7 +15,7 @@ These are the checks AGENTS.md and CI require, plus the end-to-end runs a produc
 | `make test` | gofmt, vet, `go test -race ./...`, web typecheck, lint and tests | the web test count (`Tests  N passed`) and any new tests worth naming |
 | `make e2e-web` | Playwright smoke tests against the built server | pass/fail |
 | `make docker-test` | the Go checks and web tests inside the image | pass/fail |
-| `make e2e` | the orchestrator image builds and starts | pass/fail |
+| `make e2e` | the dashboard image builds and starts | pass/fail |
 | `cd deploy/dev-cluster && LEWBOX_DEV_DNS="1.1.1.1 8.8.8.8" ./e2e.sh` | real AerolVM on Docker nodes, including `customers.sh` (~6-10 min, needs privileged containers) | `All N steps passed` and the number of checks |
 | `… ./e2e.sh --runtime firecracker` | the same on Firecracker | conditional: only if `/dev/kvm` exists **and** the release touches sandboxes, archiving or the node runtime |
 | `make e2b-compat` | every E2B row for Docker and Firecracker against a fresh dev cluster, regenerating `docs/platform/reference/e2b-compatibility.md` (~10 min, `/dev/kvm` for the Firecracker pass) | the release heading and any new `❌` |
@@ -66,7 +66,7 @@ git diff "$prev"..HEAD -- internal/aerolvm/release.go | grep PinnedVersion   # A
 git diff --name-only "$prev"..HEAD -- docs/ cmd/ internal/machine/ deploy/
 ```
 
-User-visible behavior lives in the CLI, the API, the console and node-side work. When a behavior, flag or message changes, its page under `docs/` and `docs/platform/reference/cli.md` must change in the same release.
+User-visible behavior lives in the CLI, the API, the dashboard and node-side work. When a behavior, flag or message changes, its page under `docs/` and `docs/platform/reference/cli.md` must change in the same release.
 
 Doc links are pinned to the tag: `https://github.com/harlew-dev/lewbox/blob/vX.Y.Z/docs/platform/….md#anchor`.
 
@@ -77,9 +77,18 @@ The model for the notes is the v0.3.4 release (`gh release view v0.3.4`), which 
 In this order:
 
 1. The migrations line, always first: `**No database migrations.**`, or name each new migration and say what it changes. The VPS deploy backs up first, migrations don't roll back, and rolling back means restoring the `pre-<tag>` backup.
-2. What to update: the orchestrator (`lewbox update` or `ship deploy lewbox`), the CLI on nodes, and `lewbox node configure` when node-side files changed.
+2. What to update: the dashboard (`lewbox update` or `ship deploy lewbox`), the CLI on nodes, and `lewbox node configure` when node-side files changed.
 3. What to do if the bug already happened, and anything transient the operator may still see (caches, the next check).
 4. The AerolVM pin, always last: `AerolVM stays pinned at <pin>.` or `AerolVM moves from vA to vB: run lewbox update --aerolvm on a one-node cluster, or lewbox cluster upgrade <slug> for a cluster of several nodes, one cluster at a time.`, plus any known AerolVM upgrade bug for that range.
+
+### Next release (v0.8.0)
+
+Copy these into the v0.8.0 notes, then empty this section once v0.8.0 is published.
+
+- `lewbox orchestrator` is renamed `lewbox dashboard` (`lewbox serve` still works). The old command still works as a hidden alias, with a warning, until v0.10.0.
+- Startup log messages changed: `orchestrator listening` is now `dashboard listening`, and `web console ready` / `web console not built` are now `dashboard UI ready` / `dashboard UI not built`. Update any log-based alerts.
+- Two documentation pages moved: `docs/platform/setup/run-the-orchestrator.md` is now `run-the-dashboard.md`, and `docs/platform/getting-started/web-console.md` is now `use-the-dashboard.md`. There are no redirects.
+- The dev cluster's compose service, Dockerfile target and volume are renamed `dashboard`, `dashboard` and `dashboard-data`. Contributors' existing data stays in the old volume: run `./dev.sh down`, then up and re-seed.
 
 In **Tested**, the dev cluster runs in IP mode, so domain mode is covered only by the unit tests unless the user says they checked a real node.
 
@@ -107,7 +116,7 @@ release/lewbox_linux_amd64 release/lewbox_linux_arm64 release/install.sh release
 
 No registry: the GitHub release is the only place Lewbox is published.
 
-`install.sh` at the repo root is served from `main` (`https://raw.githubusercontent.com/harlew-dev/lewbox/main/install.sh`). It downloads `lewbox_linux_<arch>` and `checksums.txt` from the release, so those asset names are part of the contract: rename them and every one-liner already in the docs and the console breaks.
+`install.sh` at the repo root is served from `main` (`https://raw.githubusercontent.com/harlew-dev/lewbox/main/install.sh`). It downloads `lewbox_linux_<arch>` and `checksums.txt` from the release, so those asset names are part of the contract: rename them and every one-liner already in the docs and the dashboard's web UI breaks.
 
 ## After publishing
 
@@ -123,4 +132,4 @@ HOME="$i/home" LEWBOX_INSTALL_DIR="$i/bin" sh -c 'curl -fsSL https://raw.githubu
 
 ## Deploying
 
-Only when the user asks: `ship deploy lewbox vX.Y.Z` from `~/dev/deploy` for the orchestrator (see that repo's README), then `lewbox update` (and `lewbox node configure` or `lewbox update --aerolvm` if the upgrade notes say so) on each node.
+Only when the user asks: `ship deploy lewbox vX.Y.Z` from `~/dev/deploy` for the dashboard (see that repo's README), then `lewbox update` (and `lewbox node configure` or `lewbox update --aerolvm` if the upgrade notes say so) on each node.

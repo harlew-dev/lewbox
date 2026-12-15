@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 #
-# The Lewbox orchestrator image: the API, the web console and the docs in one
+# The Lewbox dashboard image: the API, the web UI and the docs in one
 # binary, running `lewbox serve` as an unprivileged user.
 #
 #   make docker                  # the runtime image, lewbox:local
@@ -9,7 +9,7 @@
 # Both go through Docker Compose. See docs/setup/run-with-docker.md and
 # deploy/docker/README.md.
 
-# --- web console -----------------------------------------------------------
+# --- dashboard UI ----------------------------------------------------------
 FROM node:24-alpine AS web
 WORKDIR /src/web
 # The UI package is a local tarball under web/vendor, so it has to be here
@@ -20,7 +20,7 @@ RUN npm ci
 COPY web ./
 RUN npm run build
 
-# The console's own tests. Built only on request.
+# The dashboard UI's own tests. Built only on request.
 FROM web AS web-test
 RUN npm test
 
@@ -72,7 +72,7 @@ RUN apk add --no-cache ca-certificates tzdata \
 COPY --from=build /out/lewbox /usr/local/bin/lewbox
 
 LABEL org.opencontainers.image.title="Lewbox" \
-      org.opencontainers.image.description="The Lewbox orchestrator: API, web console and docs for your AerolVM clusters" \
+      org.opencontainers.image.description="The Lewbox dashboard: API, web UI and docs for your AerolVM clusters" \
       org.opencontainers.image.source="https://github.com/harlew-dev/lewbox" \
       org.opencontainers.image.version="${VERSION}"
 

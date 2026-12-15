@@ -79,8 +79,8 @@ func newLoginCmd(a *app) *cobra.Command {
 	)
 	cmd := &cobra.Command{
 		Use:   "login [<url>]",
-		Short: "Sign in to a Lewbox server and save the session",
-		Long: `Sign in to a Lewbox server and save it as a context.
+		Short: "Sign in to a Lewbox dashboard and save the session",
+		Long: `Sign in to a Lewbox dashboard and save it as a context.
 
 Without --token, login asks for an email and password and starts a session.
 With --token, it saves a token instead: an access token (lbp_…, from

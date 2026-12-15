@@ -19,7 +19,7 @@ lewbox cluster set eu-west --max-sandbox-cpu none
 lewbox cluster set eu-west --block-private-egress=false
 ```
 
-`none` (or an empty value) clears a setting on `lewbox cluster set`. The console shows the same fields under **Advanced** in the register dialog and the cluster's **Settings** card. A change shows on its nodes as `outdated` until `lewbox node configure` runs there, and the cluster's `node settings` check names every setting that differs.
+`none` (or an empty value) clears a setting on `lewbox cluster set`. The admin dashboard shows the same fields under **Advanced** in the register dialog and the cluster's **Settings** card. A change shows on its nodes as `outdated` until `lewbox node configure` runs there, and the cluster's `node settings` check names every setting that differs.
 
 ## The settings
 
@@ -58,9 +58,9 @@ lewbox cluster set eu-west --block-private-egress=false
 lewbox node add node-1 --new-cluster eu-west --block-private-egress=false
 ```
 
-The next `lewbox node configure` on each node removes the file and the env line. In the console it is the **Block private networks** checkbox under **Advanced**, and the cluster's **Settings** card shows **Private networks: Blocked (default)** or **Allowed**. Over the API, `null` puts it back to on.
+The next `lewbox node configure` on each node removes the file and the env line. In the admin dashboard it is the **Block private networks** checkbox under **Advanced**, and the cluster's **Settings** card shows **Private networks: Blocked (default)** or **Allowed**. Over the API, `null` puts it back to on.
 
-A cluster registered before this setting existed gets it on when the orchestrator upgrades. Its nodes show as `outdated` in the `node settings` check (`block_private_egress is on; this node applied none`), and the cluster is degraded until `lewbox node configure` runs on each node. The `private_egress` check fails, naming them, while any member runs AerolVM older than v0.7.0, which doesn't enforce the floor.
+A cluster registered before this setting existed gets it on when the dashboard upgrades. Its nodes show as `outdated` in the `node settings` check (`block_private_egress is on; this node applied none`), and the cluster is degraded until `lewbox node configure` runs on each node. The `private_egress` check fails, naming them, while any member runs AerolVM older than v0.7.0, which doesn't enforce the floor.
 
 ## Sandbox size caps
 
@@ -98,7 +98,7 @@ lewbox cluster set eu-west --firecracker-handshake-timeout 30s
 lewbox cluster set eu-west --firecracker-handshake-timeout none
 ```
 
-`none` (or `null` over the API) removes the line and returns to AerolVM's `5s` default. In the console it is **Firecracker boot wait** under **Advanced**, and the cluster's **Settings** card shows **5s (AerolVM default)** when unset.
+`none` (or `null` over the API) removes the line and returns to AerolVM's `5s` default. In the admin dashboard it is **Firecracker boot wait** under **Advanced**, and the cluster's **Settings** card shows **5s (AerolVM default)** when unset.
 
 ## Next
 

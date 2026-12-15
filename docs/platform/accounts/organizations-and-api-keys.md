@@ -7,7 +7,7 @@ section: Accounts
 
 An **organization** is one business using Lewbox. It has **members** (Lewbox accounts, each with a role) and **API keys** (`lba_…`) that its own backend uses to call the Lewbox API. Instance admins create organizations; their owners and admins run them.
 
-You can do everything here in the web console (customers: **Workspace settings** in the portal; instance admins: the workspace's page in the console) or with the CLI. The web app calls an organization a **workspace**.
+You can do everything here in the dashboard's web UI (customers: **Workspace settings** in the customer dashboard; instance admins: the workspace's page in the admin dashboard) or with the CLI. The web app calls an organization a **workspace**.
 
 ## Create an organization
 
@@ -65,7 +65,7 @@ lewbox admin-key revoke ci
 
 `create` prints the token once. Lewbox keeps only its SHA-256 hash and its first and last characters (`lba_3c34b3e9…xFCz`), so copy it straight away. Keys expire after 90 days unless you choose otherwise, and `list` shows when each was last used.
 
-Creating a key also asks for your own current password, to confirm it's you: the CLI prompts without echo on a terminal, and in scripts you pass `--current-password-file PATH` with the password on its first line. Local mode needs none. The create dialog in the console asks for it too.
+Creating a key also asks for your own current password, to confirm it's you: the CLI prompts without echo on a terminal, and in scripts you pass `--current-password-file PATH` with the password on its first line. Local mode needs none. The create dialog in the admin dashboard asks for it too.
 
 Use it as a bearer token, or sign the CLI in with it:
 
@@ -78,7 +78,7 @@ A key is deliberately narrow. It can read its organization, its members and its 
 
 ## Suspend an organization
 
-Instance admins can suspend an organization (`lewbox org suspend acme`, or **Suspend** on the customer's page in the console). Its API keys stop working, its members can only look and it cannot mint sandbox keys until it is restored with `lewbox org restore acme`. Nothing is deleted.
+Instance admins can suspend an organization (`lewbox org suspend acme`, or **Suspend** on the customer's page in the admin dashboard). Its API keys stop working, its members can only look and it cannot mint sandbox keys until it is restored with `lewbox org restore acme`. Nothing is deleted.
 
 ## Not yet
 

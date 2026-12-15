@@ -17,7 +17,7 @@ Each event carries:
 | `name` | What happened, `<resource>.<past-tense fact>`, such as `plan.updated` or `user.suspended` |
 | `target_type`, `target_id`, `target_name` | What it happened to, by public ID or name |
 | `organization_id` | The workspace, when the change belongs to one |
-| `organization_slug` | The workspace's slug, joined when it still exists, so the console can link to it |
+| `organization_slug` | The workspace's slug, joined when it still exists, so the admin dashboard can link to it |
 | `changes` | For updates, `{field: {from, to}}` for the fields that actually changed |
 | `ip` | The client address, for events made through the API |
 | `request_id` | The server's request ID, matching the `X-Request-ID` header and the logs |
@@ -47,7 +47,7 @@ A removal whose key revocation fails is recorded in full rather than erased: `su
 
 Instance admins only:
 
-- **Console**: **Audit trail** under **Manage**. Filter by actor, workspace, action and time, and load more pages.
+- **Admin dashboard**: **Audit trail** under **Manage**. Filter by actor, workspace, action and time, and load more pages.
 - **CLI**: `lewbox events`, with the same filters:
 
   ```bash

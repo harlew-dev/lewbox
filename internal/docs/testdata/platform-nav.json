@@ -8,8 +8,8 @@
           "path": "getting-started/quickstart"
         },
         {
-          "title": "Use the web console",
-          "path": "getting-started/web-console"
+          "title": "Use the dashboard",
+          "path": "getting-started/use-the-dashboard"
         },
         {
           "title": "Concepts",
@@ -33,8 +33,8 @@
           "path": "setup/install-the-cli"
         },
         {
-          "title": "Run the orchestrator",
-          "path": "setup/run-the-orchestrator"
+          "title": "Run the dashboard",
+          "path": "setup/run-the-dashboard"
         },
         {
           "title": "Run with Docker",
@@ -182,7 +182,7 @@
           "external": "../AGENTS.md"
         },
         {
-          "title": "Web console development",
+          "title": "Dashboard development",
           "external": "../web/README.md"
         },
         {

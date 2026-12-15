@@ -16,14 +16,14 @@ These work on every command.
 | Flag | Env | |
 |---|---|---|
 | `--context NAME` | `LEWBOX_CONTEXT` | Use this saved sign-in |
-| `--api-url URL` | `LEWBOX_API_URL` | Talk to this orchestrator (token from `LEWBOX_TOKEN` or a saved context) |
+| `--api-url URL` | `LEWBOX_API_URL` | Talk to this dashboard (token from `LEWBOX_TOKEN` or a saved context) |
 | `--org ID\|SLUG` | `LEWBOX_ORG` | The organization `member`, `admin-key` and `key` commands act on. Default: the context's, from `lewbox org use`; with an API key, its own |
 | `--json` | `LEWBOX_OUTPUT=json` | Print JSON, byte-identical to the API. On automatically when output isn't a terminal |
 | `-y`, `--yes` | | Skip confirmations. Required outside a terminal for commands that ask: `install`, `update`, and every `remove`/`disable` |
-| `--db PATH` | `LEWBOX_DB` | The orchestrator database, in local mode. Default `~/.local/share/lewbox/lewbox.db` |
+| `--db PATH` | `LEWBOX_DB` | The dashboard database, in local mode. Default `~/.local/share/lewbox/lewbox.db` |
 | `--keyring PATH` | `LEWBOX_KEYRING_FILE` | The keyring, in local mode. Default `keyring.key` next to the database |
 
-How a command picks its orchestrator: [Sign in](../accounts/sign-in.md#which-orchestrator-a-command-uses).
+How a command picks its dashboard: [Sign in](../accounts/sign-in.md#which-dashboard-a-command-uses).
 
 Commands that delete, remove or revoke print one confirmation line in text mode, built from the name you typed, such as `Deleted sandbox key ci-runner.`, `Removed node node-a.`, `Revoked access token ci.` or `Enabled user alice@example.com.`. With `--json` they print nothing at all, matching the API's empty `204` body.
 
@@ -54,11 +54,11 @@ Prints the CLI version: the release tag for a downloaded release or `go install 
 
 ### `lewbox status [--check]`
 
-Shows the context, mode (local or remote), API URL, health, signed-in account and version. `--check` exits 1 when the orchestrator isn't healthy or, in remote mode, you aren't signed in. Use it in scripts.
+Shows the context, mode (local or remote), API URL, health, signed-in account and version. `--check` exits 1 when the dashboard isn't healthy or, in remote mode, you aren't signed in. Use it in scripts.
 
 ### `lewbox health`
 
-Calls `GET /v0/health`. It reports ready only when the database answers too, so it fails while the orchestrator can't reach its data.
+Calls `GET /v0/health`. It reports ready only when the database answers too, so it fails while the dashboard can't reach its data.
 
 ### `lewbox completion bash|zsh|fish|powershell`
 
@@ -91,7 +91,7 @@ The signed-in account, how you're signed in (`session`, `access_token`, `admin_k
 
 ### `lewbox token create NAME [--expires-in DUR | --never-expires] [--user EMAIL] [--current-password-file PATH]`
 
-Creates an [access token](../accounts/access-tokens.md) and prints its `lbp_…` token, once. The token acts as the account, with its rights: an instance admin's token can run every operator command. `--expires-in` takes `30d`, `720h` and so on, from 1 hour to 3650 days; the default is `90d`. Any account can create its own tokens, but not while signed in with a token. A remote orchestrator also asks for your **current password**: the CLI prompts without echo on a terminal, or reads its first line from `--current-password-file`. Local mode needs none. `--user` names another account (instance admins only); it is required in local mode, which has no account. Aliases: `tokens`, `access-token`, `access-tokens`.
+Creates an [access token](../accounts/access-tokens.md) and prints its `lbp_…` token, once. The token acts as the account, with its rights: an instance admin's token can run every operator command. `--expires-in` takes `30d`, `720h` and so on, from 1 hour to 3650 days; the default is `90d`. Any account can create its own tokens, but not while signed in with a token. A remote dashboard also asks for your **current password**: the CLI prompts without echo on a terminal, or reads its first line from `--current-password-file`. Local mode needs none. `--user` names another account (instance admins only); it is required in local mode, which has no account. Aliases: `tokens`, `access-token`, `access-tokens`.
 
 ### `lewbox token list [--user EMAIL] [--status LIST]` · `lewbox token revoke ID|NAME [--user EMAIL]`
 
@@ -103,11 +103,11 @@ Lists saved contexts (the current one is marked `*`), switches to one, or forget
 
 ***
 
-## Orchestrator
+## Dashboard
 
-### `lewbox serve`
+### `lewbox dashboard serve`
 
-Runs the orchestrator in the foreground. The same as `lewbox orchestrator serve`.
+Runs the dashboard in the foreground. `lewbox serve` is a shortcut for this command. Bare `lewbox dashboard` prints its help. `lewbox orchestrator` still works as an alias, with a warning, until v0.10.0 (see the [Lewbox releases](https://github.com/harlew-dev/lewbox/releases)).
 
 | Flag | Env | Default | |
 |---|---|---|---|
@@ -126,11 +126,11 @@ Runs the orchestrator in the foreground. The same as `lewbox orchestrator serve`
 
 With none of `--port`, `--listen`, `LEWBOX_PORT` or `LEWBOX_LISTEN`, it listens on `127.0.0.1:8080` only. On any other address it prints `Warning: serving plain HTTP on …` at startup, unless `--trusted-proxy` is set.
 
-`LEWBOX_BOOTSTRAP_ADMIN_EMAIL` with `LEWBOX_BOOTSTRAP_ADMIN_PASSWORD` (or `…_PASSWORD_FILE`) creates the first instance admin when there are no accounts. See [Run the orchestrator](../setup/run-the-orchestrator.md).
+`LEWBOX_BOOTSTRAP_ADMIN_EMAIL` with `LEWBOX_BOOTSTRAP_ADMIN_PASSWORD` (or `…_PASSWORD_FILE`) creates the first instance admin when there are no accounts. See [Run the dashboard](../setup/run-the-dashboard.md).
 
-### `lewbox orchestrator status`
+### `lewbox dashboard status`
 
-Checks the orchestrator on this machine (same `--port`/`--listen` as `serve`) and prints whether it's listening, healthy, and its version.
+Checks the dashboard on this machine (same `--port`/`--listen` as `serve`) and prints whether it's listening, healthy, and its version.
 
 ***
 
@@ -186,7 +186,7 @@ lewbox node add eu-1 --url https://eu-1:8443   # only record a node by URL; chan
 | `--cluster REF` | | Join this cluster: its slug, or the name of one of its nodes. `cluster/x` or `node/x` when a name is ambiguous |
 | `--role mixed\|server\|worker\|ingress` | `mixed` | The node's role in the cluster |
 | `--advertise IP` | the public host's IP | The address other nodes use for this one |
-| `--admin-url URL` | this machine's AerolVM URL | Where the orchestrator reaches the new cluster. Left at its default in domain mode, Lewbox also sends this node's public IP, which the orchestrator uses while the domain doesn't resolve yet, and then creates the domain's records from the DNS profile |
+| `--admin-url URL` | this machine's AerolVM URL | Where the dashboard reaches the new cluster. Left at its default in domain mode, Lewbox also sends this node's public IP, which the dashboard uses while the domain doesn't resolve yet, and then creates the domain's records from the DNS profile |
 | `--endpoint-url URL` | `--admin-url` | What customers use |
 | `--storage-profile NAME` | | New cluster only: the storage profile for snapshots |
 | `--stop-policy keep\|archive` | `keep` | New cluster only: what happens to a stopped sandbox. `archive` needs `--storage-profile` |
@@ -204,7 +204,7 @@ lewbox node add eu-1 --url https://eu-1:8443   # only record a node by URL; chan
 | `--block-private-egress` | `true` | New cluster only: keep sandboxes off [private networks](../clusters/advanced-settings.md#private-networks). `--block-private-egress=false` allows them |
 | `--url URL` | | Record a node by URL only |
 
-`NAME` defaults to the name given to `install`. Both forms register things with the orchestrator, so when signed in they need an instance admin. Running it again is safe. After it registers the node, `node add` applies the cluster's node settings, the same steps as `lewbox node configure`. On a loopback install it then lists the TCP ports still listening on every interface and suggests `lewbox firewall enable`. See [Start a cluster](../clusters/start-a-cluster.md) and [Add nodes](../clusters/add-nodes.md).
+`NAME` defaults to the name given to `install`. Both forms register things with the dashboard, so when signed in they need an instance admin. Running it again is safe. After it registers the node, `node add` applies the cluster's node settings, the same steps as `lewbox node configure`. On a loopback install it then lists the TCP ports still listening on every interface and suggests `lewbox firewall enable`. See [Start a cluster](../clusters/start-a-cluster.md) and [Add nodes](../clusters/add-nodes.md).
 
 ### `lewbox update`
 
@@ -256,7 +256,7 @@ Registers a cluster that already exists, after checking it. See [Register an exi
 
 | Flag | |
 |---|---|
-| `--admin-url URL` | Required. Where the orchestrator reaches it |
+| `--admin-url URL` | Required. Where the dashboard reaches it |
 | `--admin-token-stdin` | Required. Read the `avm_…` admin token from stdin |
 | `--endpoint-url URL` | What customers use. Default: `--admin-url` |
 | `--runtime docker\|firecracker` | Default `docker` |
@@ -369,7 +369,7 @@ Run on a node. Fetches the cluster's node settings and applies them here: writes
 
 ### `lewbox node cleanup [--older-than DURATION]`
 
-Removes this node's local copies of snapshots already archived in the cluster's bucket. `--older-than 24h` removes only copies at least that old (a snapshot's copy is aged from the snapshot, a pulled one from the pull) and lists younger ones under `young`; without it every copy goes. The `lewbox-archive-cleanup.timer` runs the same command as root every five minutes on a cluster with storage, with `--older-than` from the cluster's `archive_local_retention`. It needs no orchestrator; it talks to this machine's AerolVM over `127.0.0.1` with the operator token. As root it runs its commands without `sudo`; as another user it uses `sudo`.
+Removes this node's local copies of snapshots already archived in the cluster's bucket. `--older-than 24h` removes only copies at least that old (a snapshot's copy is aged from the snapshot, a pulled one from the pull) and lists younger ones under `young`; without it every copy goes. The `lewbox-archive-cleanup.timer` runs the same command as root every five minutes on a cluster with storage, with `--older-than` from the cluster's `archive_local_retention`. It needs no dashboard; it talks to this machine's AerolVM over `127.0.0.1` with the operator token. As root it runs its commands without `sudo`; as another user it uses `sudo`.
 
 ***
 
@@ -385,7 +385,7 @@ Lists accounts (admins only), or shows one (admins, or the account itself). `--s
 
 ### `lewbox user set-password ID|EMAIL [--password-stdin] [--current-password-file PATH]`
 
-Sets a password: admins for anyone, anyone for themselves. A remote orchestrator also asks for **your own** current password (the admin's, when an admin sets someone else's): the CLI prompts without echo on a terminal, or reads its first line from `--current-password-file`. Local mode needs none. Ends that account's other sessions.
+Sets a password: admins for anyone, anyone for themselves. A remote dashboard also asks for **your own** current password (the admin's, when an admin sets someone else's): the CLI prompts without echo on a terminal, or reads its first line from `--current-password-file`. Local mode needs none. Ends that account's other sessions.
 
 ### `lewbox user disable ID|EMAIL` · `lewbox user enable ID|EMAIL`
 
@@ -427,7 +427,7 @@ The organization's members. Roles are `owner`, `admin`, `member` (default) and `
 
 ### `lewbox admin-key create NAME [--expires-in DUR | --never-expires] [--current-password-file PATH]`
 
-Creates an API key and prints its `lba_…` token, once. `--expires-in` takes `30d`, `720h` and so on, from 1 hour to 3650 days; the default is `90d`. A remote orchestrator also asks for your **current password**: the CLI prompts without echo on a terminal, or reads its first line from `--current-password-file`. Local mode needs none. Owners and admins.
+Creates an API key and prints its `lba_…` token, once. `--expires-in` takes `30d`, `720h` and so on, from 1 hour to 3650 days; the default is `90d`. A remote dashboard also asks for your **current password**: the CLI prompts without echo on a terminal, or reads its first line from `--current-password-file`. Local mode needs none. Owners and admins.
 
 ### `lewbox admin-key list [--status LIST]` · `lewbox admin-key revoke ID|NAME`
 
@@ -437,7 +437,7 @@ Lists the keys, revoked ones included, with their status and last use; or revoke
 
 Creates a sandbox key for the organization's team and prints its `avm_…` token, once, with `SB_API_URL`/`SB_API_TOKEN` and, in a `docker` region, the E2B settings. `--region` defaults to the organization's region (a workspace has one); without a plan there the key is refused with `409`, and a pending or suspended workspace with `403`. `--expires-in` defaults to `90d` and takes the same durations as `admin-key`. Owners, admins and members.
 
-In **local mode**, the first `key create` with no `--org` and exactly one region is also the first workspace: Lewbox creates a workspace named `default` on an unlimited plan named `default` in that region, creates the key in it, and prints what it did. Every later call needs `--org` (or `LEWBOX_ORG`), and against a remote orchestrator nothing changes: choose a workspace with `--org`, and give it a plan in its region.
+In **local mode**, the first `key create` with no `--org` and exactly one region is also the first workspace: Lewbox creates a workspace named `default` on an unlimited plan named `default` in that region, creates the key in it, and prints what it did. Every later call needs `--org` (or `LEWBOX_ORG`), and against a remote dashboard nothing changes: choose a workspace with `--org`, and give it a plan in its region.
 
 ### `lewbox key list [--status LIST]` · `lewbox key revoke ID|NAME`
 

@@ -1,12 +1,12 @@
-// Regenerate the README image (docs/screenshot.png): the operator dashboard in
+// Regenerate the README image (docs/screenshot.png): the admin dashboard in
 // dark mode, framed as a window cropped by the right and bottom edges, like
-// lewui's README image. The console needs real data, so this signs in to a
-// running orchestrator: by default the seeded dev cluster (deploy/dev-cluster:
+// lewui's README image. The dashboard needs real data, so this signs in to a
+// running dashboard: by default the seeded dev cluster (deploy/dev-cluster:
 // ./dev.sh up, ./dev.sh cluster, ./dev.sh seed). Then run `npm run
 // screenshot` here.
 //
 // LEWBOX_SCREENSHOT_URL, _EMAIL and _PASSWORD point it elsewhere, and
-// LEWBOX_SCREENSHOT_PATH picks the page (default /admin, the operator dashboard).
+// LEWBOX_SCREENSHOT_PATH picks the page (default /admin, the admin dashboard).
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from '@playwright/test'

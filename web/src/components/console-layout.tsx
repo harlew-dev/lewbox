@@ -83,7 +83,7 @@ export function ConsoleLayout({ children }: { children: ReactNode }) {
               <SidebarSection>
                 <SidebarItem href={routes.home()}>
                   <UserCircleIcon data-slot="icon" />
-                  <SidebarLabel>Workspace portal</SidebarLabel>
+                  <SidebarLabel>Customer dashboard</SidebarLabel>
                 </SidebarItem>
               </SidebarSection>
             )}

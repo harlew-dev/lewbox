@@ -19,4 +19,4 @@ Load `production/web-delivery`; also `security/csrf-and-headers` for CSP.
 
 ## Lewbox conventions
 
-- One web build serves both the customer portal and `/admin`; there is no separate admin bundle.
+- One web build serves both the customer dashboard and the admin dashboard (`/admin`); there is no separate admin bundle.

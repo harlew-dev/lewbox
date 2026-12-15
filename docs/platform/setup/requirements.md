@@ -1,15 +1,15 @@
 ---
 title: Requirements
-description: What the orchestrator and each AerolVM node need — operating system, privileges, ports and network.
+description: What the dashboard and each AerolVM node need — operating system, privileges, ports and network.
 order: 1
 section: Set up
 ---
 
-## The orchestrator
+## The dashboard
 
 Any machine that can run a Go binary: Linux or macOS, amd64 or arm64. It needs:
 
-- a port for its API (`127.0.0.1:8080` by default; nodes on other machines need it on an address they can reach, see [Run the orchestrator](run-the-orchestrator.md#start-it));
+- a port for its API (`127.0.0.1:8080` by default; nodes on other machines need it on an address they can reach, see [Run the dashboard](run-the-dashboard.md#start-it));
 - network access to each cluster's admin URL;
 - a disk for its data folder (SQLite, small).
 
@@ -32,8 +32,8 @@ It doesn't need root.
 
 | Port | Who reaches it | Used for |
 |---|---|---|
-| 8080/TCP | You, and the nodes when they run `lewbox` commands | The orchestrator's API (configurable) |
-| 21212/TCP | The orchestrator; your customers in public-host mode | AerolVM's API |
+| 8080/TCP | You, and the nodes when they run `lewbox` commands | The dashboard's API (configurable) |
+| 21212/TCP | The dashboard; your customers in public-host mode | AerolVM's API |
 | 443/TCP | Your customers | AerolVM's API and sandbox URLs in domain mode |
 | 80/TCP | Your customers | Sandbox URLs in public-host mode |
 | 2220/TCP | Your customers | AerolVM's SSH gateway |
@@ -48,5 +48,5 @@ It doesn't need root.
 ## Next
 
 - [Install the CLI](install-the-cli.md)
-- [Run the orchestrator](run-the-orchestrator.md)
+- [Run the dashboard](run-the-dashboard.md)
 - [Start a cluster](../clusters/start-a-cluster.md)

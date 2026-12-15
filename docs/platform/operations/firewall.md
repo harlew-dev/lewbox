@@ -69,7 +69,7 @@ AerolVM keeps its own iptables rules (the "node guard") for what sandboxes may r
 
 ## Other ports on this machine
 
-To open other ports to anyone, for example the orchestrator running on the same machine:
+To open other ports to anyone, for example the dashboard running on the same machine:
 
 ```bash
 lewbox firewall enable --allow 8080/tcp

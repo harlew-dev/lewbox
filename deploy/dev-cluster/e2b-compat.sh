@@ -93,7 +93,7 @@ run_runtime() {
 	key="$(lb key create "$key_name" --org e2b-compat --expires-in 1h --json)"
 	token="$(jq -r .token <<<"$key")"
 	ep="$(jq -r .env.SB_API_URL <<<"$key")"
-	[[ -n $token && $token != null && -n $ep && $ep != null ]] || fail "no key from the orchestrator"
+	[[ -n $token && $token != null && -n $ep && $ep != null ]] || fail "no key from the dashboard"
 	cleanup_key() { lb key revoke "$key_name" --org e2b-compat --yes >/dev/null 2>&1 || true; }
 
 	if [[ $runtime == firecracker ]]; then

@@ -1,21 +1,21 @@
 ---
-title: Use the web console
-description: Open Lewbox in a browser: the console for you, the portal for your customers, and what each page does.
+title: Use the dashboard
+description: Open the dashboard in a browser: the admin dashboard for you, the customer dashboard for your customers, and what each page does.
 order: 2
 section: Get started
 ---
 
-Lewbox's web app has two sides on one address: the **console** at `/admin` for you (instance admins) and the **portal** at `/` for your customers. It is the same application that renders this documentation. Instance admins land on the console; everyone else lands on the portal.
+Lewbox's dashboard has two sides on one address: the **admin dashboard** at `/admin` for you (instance admins) and the **customer dashboard** at `/` for your customers. It is the same application that renders this documentation. Instance admins land on the admin dashboard; everyone else lands on the customer dashboard.
 
-The orchestrator serves the console itself on the same port and origin as the API, so there is nothing extra to run and no separate URL to configure.
+The dashboard serves its web UI itself on the same port and origin as the API, so there is nothing extra to run and no separate URL to configure.
 
 ## Open it
 
-Open `http://localhost:8080/` in a browser on the orchestrator's machine: by default `lewbox serve` listens on `127.0.0.1:8080` only. From another machine, open the address it listens on beyond loopback, such as `http://<host>:8080/` with `--listen :8080`, or your TLS proxy's URL. `lewbox serve --port 8000` means `http://<host>:8000/` on every interface.
+Open `http://localhost:8080/` in a browser on the dashboard's machine: by default `lewbox serve` listens on `127.0.0.1:8080` only. From another machine, open the address it listens on beyond loopback, such as `http://<host>:8080/` with `--listen :8080`, or your TLS proxy's URL. `lewbox serve --port 8000` means `http://<host>:8000/` on every interface.
 
 ### From source
 
-The repository's `Makefile` builds the console and the binary together:
+The repository's `Makefile` builds the web UI and the binary together:
 
 ```bash
 git clone https://github.com/harlew-dev/lewbox.git
@@ -35,17 +35,17 @@ Then open [http://localhost:8080](http://localhost:8080). See [Run with Docker](
 
 ## Sign in
 
-Use a Lewbox account. On the orchestrator's machine you can create the first one with the CLI:
+Use a Lewbox account. On the dashboard's machine you can create the first one with the CLI:
 
 ```bash
 lewbox user create you@example.com --instance-admin
 ```
 
-For containers and automation, set `LEWBOX_BOOTSTRAP_ADMIN_EMAIL` and `LEWBOX_BOOTSTRAP_ADMIN_PASSWORD` (or `LEWBOX_BOOTSTRAP_ADMIN_PASSWORD_FILE`) before the orchestrator starts. It creates that account only while there are no accounts. See [Run the orchestrator](../setup/run-the-orchestrator.md#create-the-first-admin).
+For containers and automation, set `LEWBOX_BOOTSTRAP_ADMIN_EMAIL` and `LEWBOX_BOOTSTRAP_ADMIN_PASSWORD` (or `LEWBOX_BOOTSTRAP_ADMIN_PASSWORD_FILE`) before the dashboard starts. It creates that account only while there are no accounts. See [Run the dashboard](../setup/run-the-dashboard.md#create-the-first-admin).
 
-The console and the CLI share accounts, so a password change in either place affects both.
+The dashboard and the CLI share accounts, so a password change in either place affects both.
 
-## Console pages (`/admin`, instance admins)
+## Admin dashboard pages (`/admin`, instance admins)
 
 The sidebar lists Home, Workspaces and Users, then two groups: **Compute** (Sandboxes, Snapshots, Servers) and **Manage** (Plans, Audit trail, Settings). Home is the Overview page.
 
@@ -63,9 +63,9 @@ The sidebar lists Home, Workspaces and Users, then two groups: **Compute** (Sand
 | Users | Every account | Create, disable, set a password, remove |
 | Settings | Tabs. **General**: instance name, sign-up mode, and the default plan and region for workspaces people create themselves. **DNS profiles** and **Storage profiles**: saved Cloudflare tokens and S3-compatible buckets, with the masked key, the clusters using each and the last test | Save; create, edit, test and delete profiles (saving tests the profile and shows the step that failed; a profile clusters use can't be deleted) |
 
-## Portal pages (`/`, customers)
+## Customer dashboard pages (`/`, customers)
 
-The sidebar starts with the **workspace menu**: Workspace settings, every workspace the account belongs to, **New workspace…** (unless sign-up is closed), and for instance admins the operator console. A workspace runs in one region, so no portal page asks for one.
+The sidebar starts with the **workspace menu**: Workspace settings, every workspace the account belongs to, **New workspace…** (unless sign-up is closed), and for instance admins **Admin dashboard**. A workspace runs in one region, so no customer dashboard page asks for one.
 
 | Page | Shows | Actions |
 |---|---|---|
@@ -84,7 +84,7 @@ Customers only see their workspace's region, never clusters, nodes or other work
 
 ## Searching, sorting and filtering lists
 
-Every list in the console and the portal pages through the API. The footer shows the rows on screen, such as **Showing 21–40 of 131**, and the page links move one page at a time.
+Every list in both dashboards pages through the API. The footer shows the rows on screen, such as **Showing 21–40 of 131**, and the page links move one page at a time.
 
 - **Search**: the field before the filters matches the columns the list documents, such as a workspace name, a sandbox ID, an email or a note.
 - **Sort**: click a column header to sort by it, and click it again to reverse. Dates and sizes start newest or largest first; text starts A–Z. The sorted column is marked for screen readers.
@@ -95,9 +95,9 @@ The Workspaces page filters by status, region, plan or owner, and its **Setup li
 
 ## Browser sessions
 
-Signing in puts a session token in an `HttpOnly` cookie, never in JavaScript. The console cannot read it, and no token is shown in the page.
+Signing in puts a session token in an `HttpOnly` cookie, never in JavaScript. The page cannot read it, and no token is shown in the page.
 
-A browser session lasts 7 days at most and ends after 12 hours without a request. Signing out ends it immediately. Changing your password signs out every other session of yours, in browsers and in the CLI; disabling an account ends all of its sessions. The cookie is `SameSite=Strict` and is scoped to the orchestrator's origin.
+A browser session lasts 7 days at most and ends after 12 hours without a request. Signing out ends it immediately. Changing your password signs out every other session of yours, in browsers and in the CLI; disabling an account ends all of its sessions. The cookie is `SameSite=Strict` and is scoped to the dashboard's origin.
 
 ## Sign-in rate limits
 
@@ -105,11 +105,11 @@ Sign-in is rate limited by client IP and by email. Too many attempts return `429
 
 ## Documentation without an account
 
-The customer documentation at `/docs` and the platform documentation at `/platform` are public: anyone who can reach the orchestrator can read them without signing in. The rest of the console and the API require an account.
+The customer documentation at `/docs` and the platform documentation at `/platform` are public: anyone who can reach the dashboard can read them without signing in. The rest of the dashboard's web UI and the API require an account.
 
 ## Behind a reverse proxy or TLS
 
-Put TLS in front of the orchestrator rather than exposing plain HTTP. Two settings matter for the console:
+Put TLS in front of the dashboard rather than exposing plain HTTP. Two settings matter for the web UI:
 
 - `--cookie-secure=always` (or `LEWBOX_COOKIE_SECURE=always`) marks the session cookie `Secure` when your proxy terminates TLS without sending `X-Forwarded-Proto: https`.
 - `--trusted-origin` (or `LEWBOX_TRUSTED_ORIGINS`, comma-separated) adds the public origin, such as `https://lewbox.example.com`, to the origins the CSRF check accepts. Set it when the proxy rewrites `Host`.

@@ -1,6 +1,6 @@
 ---
 title: Concepts
-description: The few ideas Lewbox is built on — orchestrator, cluster, node, account, context — and how they fit together.
+description: The few ideas Lewbox is built on — dashboard, cluster, node, account, context — and how they fit together.
 order: 3
 section: Get started
 ---
@@ -8,16 +8,16 @@ section: Get started
 Lewbox sits **next to** your AerolVM clusters, not in front of them. Your customers' apps talk to the clusters directly. Lewbox installs and registers the clusters, checks them, and handles customer accounts, workspaces (each on a plan in one region), keys, usage and monitoring around them.
 
 ```
-  you (lewbox CLI) ──────────────►  orchestrator  ──── admin token ────►  cluster "eu-west"
+  you (lewbox CLI) ──────────────►   dashboard   ──── admin token ────►  cluster "eu-west"
         │                          (lewbox serve)                         ├── node eu-west-1
         │                                                                 └── node eu-west-2
         └── on each machine: lewbox install, lewbox node add
                                                    customers' apps ──────►  cluster endpoint
 ```
 
-## Orchestrator
+## Dashboard
 
-The Lewbox server: one process, `lewbox serve`. It holds the database (accounts, clusters, nodes), serves the HTTP API under `/v0`, and checks every cluster once a minute. You run one per Lewbox installation. See [Run the orchestrator](../setup/run-the-orchestrator.md).
+The dashboard is one process, `lewbox serve`. It sits alongside AerolVM, not in the sandbox request path, so sandboxes keep working while it is down. It holds the database (accounts, clusters, nodes), serves the HTTP API under `/v0` and its web UI, and checks every cluster once a minute. You run one per Lewbox installation. See [Run the dashboard](../setup/run-the-dashboard.md).
 
 ## Cluster
 
@@ -53,7 +53,7 @@ How a node is reached decides how you install it:
 
 ## Accounts
 
-People sign in to the orchestrator with an email and password. An account is either an **instance admin**, who can do everything, or a regular account, who can view clusters and nodes and change only their own password. See [Manage accounts](../accounts/manage-accounts.md).
+People sign in to the dashboard with an email and password. An account is either an **instance admin**, who can do everything, or a regular account, who can view clusters and nodes and change only their own password. See [Manage accounts](../accounts/manage-accounts.md).
 
 ## Organizations
 
@@ -63,7 +63,7 @@ An **organization** is a business using Lewbox. Accounts are its **members**, ea
 
 The CLI works two ways:
 
-- **Local mode.** On the orchestrator's own machine, with no sign-in, the CLI opens the database directly. Whoever can read that database owns the installation, so there's nothing to sign in to.
+- **Local mode.** On the dashboard's own machine, with no sign-in, the CLI opens the database directly. Whoever can read that database owns the installation, so there's nothing to sign in to.
 - **Remote mode.** Anywhere else, `lewbox login https://lewbox.example.com` signs you in and saves a **context**. After that, every command goes over the HTTP API.
 
 Both give the same results: CLI output in JSON is byte-for-byte what the API returns. See [Sign in](../accounts/sign-in.md).

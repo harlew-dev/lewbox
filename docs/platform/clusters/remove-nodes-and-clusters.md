@@ -24,7 +24,7 @@ If the node still owns sandboxes, AerolVM refuses. Stop them first, or pass `--f
 Lewbox refuses these removals, before changing anything:
 
 - **The cluster's last node.** Remove the whole cluster instead (below).
-- **The node behind the cluster's admin URL.** The orchestrator reaches the cluster through it. Register the cluster through another node first.
+- **The node behind the cluster's admin URL.** The dashboard reaches the cluster through it. Register the cluster through another node first.
 - **The cluster's Raft leader, when no other voter is alive to take over.** Add a server node (or bring one back) first. The same refusal appears if the cluster reports no leader at all, or if the leadership cannot be moved and confirmed; try again once the cluster is healthy.
 
 AerolVM stays installed on the removed machine. To use it again, reset it there, then add it like a new machine:

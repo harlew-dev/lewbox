@@ -162,29 +162,47 @@ func exposedWarning(addr string, proxies []netip.Prefix) string {
 	return fmt.Sprintf("Warning: serving plain HTTP on %s, beyond this machine. Sign-ins and tokens cross the network unencrypted: put TLS in front (see Run in production) and pass --trusted-proxy, or listen on 127.0.0.1.", addr)
 }
 
-// newOrchestratorCmd serves when run bare and has serve/status subcommands.
+// orchestratorWarning is printed by the hidden `orchestrator` alias.
+const orchestratorWarning = `Warning: "lewbox orchestrator" is now "lewbox dashboard"`
+
+// newDashboardCmd is the dashboard command group: serve and status. Run
+// bare, it prints its help.
+func newDashboardCmd(a *app) *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "dashboard",
+		Short: "Run and check the Lewbox dashboard",
+	}
+	cmd.AddCommand(newDashboardServeCmd(a, nil), newDashboardStatusCmd(a, nil))
+	return cmd
+}
+
+// newOrchestratorCmd is the hidden alias for `dashboard`, kept so scripts
+// and units still running `lewbox orchestrator` keep working. Bare, it still
+// serves.
 func newOrchestratorCmd(a *app) *cobra.Command {
 	o := &serveOptions{}
+	warn := func() { fmt.Fprintln(a.stderr, orchestratorWarning) }
 	cmd := &cobra.Command{
-		Use:   "orchestrator",
-		Short: "Run the Lewbox server",
-		Args:  usageArgs(cobra.NoArgs),
+		Use:    "orchestrator",
+		Short:  "Run and check the Lewbox dashboard (old name)",
+		Hidden: true,
+		Args:   usageArgs(cobra.NoArgs),
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			fmt.Fprintln(a.stderr, `Warning: "lewbox orchestrator" is now "lewbox orchestrator serve"`)
+			warn()
 			return a.runServe(cmd, o)
 		},
 	}
 	addServeFlags(cmd, o)
-	cmd.AddCommand(newOrchestratorServeCmd(a), newOrchestratorStatusCmd(a))
+	cmd.AddCommand(newDashboardServeCmd(a, warn), newDashboardStatusCmd(a, warn))
 	return cmd
 }
 
-// newServeCmd is the shortcut for `orchestrator serve`.
+// newServeCmd is the shortcut for `dashboard serve`.
 func newServeCmd(a *app) *cobra.Command {
 	o := &serveOptions{}
 	cmd := &cobra.Command{
 		Use:   "serve",
-		Short: "Run the Lewbox server (same as orchestrator serve)",
+		Short: "Run the Lewbox dashboard (same as dashboard serve)",
 		Args:  usageArgs(cobra.NoArgs),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return a.runServe(cmd, o)
@@ -194,14 +212,18 @@ func newServeCmd(a *app) *cobra.Command {
 	return cmd
 }
 
-// newOrchestratorServeCmd runs the server.
-func newOrchestratorServeCmd(a *app) *cobra.Command {
+// newDashboardServeCmd runs the dashboard. warn, if set, prints the
+// compatibility warning before serving.
+func newDashboardServeCmd(a *app, warn func()) *cobra.Command {
 	o := &serveOptions{}
 	cmd := &cobra.Command{
 		Use:   "serve",
-		Short: "Run the Lewbox server",
+		Short: "Run the Lewbox dashboard",
 		Args:  usageArgs(cobra.NoArgs),
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			if warn != nil {
+				warn()
+			}
 			return a.runServe(cmd, o)
 		},
 	}
@@ -266,9 +288,9 @@ func (a *app) runServe(cmd *cobra.Command, o *serveOptions) error {
 	}
 	dist := webDist()
 	if _, err := fs.Stat(dist, "index.html"); err != nil {
-		log.Info("web console not built", "hint", "npm --prefix web ci && npm --prefix web run build")
+		log.Info("dashboard UI not built", "hint", "npm --prefix web ci && npm --prefix web run build")
 	} else {
-		log.Info("web console ready")
+		log.Info("dashboard UI ready")
 	}
 	return serve(ctx, addr, webui.Handler(httpapi.NewRouter(svc, log,
 		httpapi.WithCookieSecure(secureCookies),
@@ -358,26 +380,30 @@ func bootstrapAdmin(ctx context.Context, svc *service.Service, log *slog.Logger)
 	return nil
 }
 
-// orchestratorStatus is printed by `orchestrator status`.
-type orchestratorStatus struct {
+// dashboardStatus is printed by `dashboard status`.
+type dashboardStatus struct {
 	Listening bool   `json:"listening"`
 	Healthy   bool   `json:"healthy"`
 	Version   string `json:"version"`
 }
 
-// newOrchestratorStatusCmd asks the local server's health route.
-func newOrchestratorStatusCmd(a *app) *cobra.Command {
+// newDashboardStatusCmd asks the local dashboard's health route. warn, if
+// set, prints the compatibility warning first.
+func newDashboardStatusCmd(a *app, warn func()) *cobra.Command {
 	o := &serveOptions{}
 	cmd := &cobra.Command{
 		Use:   "status",
-		Short: "Check the server on this machine (GET /v0/health)",
+		Short: "Check the dashboard on this machine (GET /v0/health)",
 		Args:  usageArgs(cobra.NoArgs),
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			if warn != nil {
+				warn()
+			}
 			addr, err := o.addr(cmd)
 			if err != nil {
 				return err
 			}
-			out := orchestratorStatus{Version: version}
+			out := dashboardStatus{Version: version}
 			c := &http.Client{Timeout: 5 * time.Second}
 			res, err := c.Get(healthURL(addr))
 			if err == nil {

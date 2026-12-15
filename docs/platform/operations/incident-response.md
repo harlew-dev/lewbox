@@ -5,7 +5,7 @@ order: 5
 section: Operations
 ---
 
-This is the runbook for the person on call: a leaked credential, a taken-over account, a compromised orchestrator, a bad deploy or an outage. It uses only commands Lewbox has; where a step is not built, it says so.
+This is the runbook for the person on call: a leaked credential, a taken-over account, a compromised dashboard, a bad deploy or an outage. It uses only commands Lewbox has; where a step is not built, it says so.
 
 **Write down the time you became aware.** The GDPR 72-hour clock for notifying a supervisory authority starts then, not when the incident started.
 
@@ -24,7 +24,7 @@ sudo docker compose --project-directory /opt/apps/lewbox --env-file /opt/apps/le
 
 Use `.backup`, not a plain copy of a live SQLite file. Do not run `ship backup` over the top; keep this copy separate from the nightly rotation.
 
-The daily prune (31-day samples, expired sessions, 400-day usage) keeps running while the orchestrator is up. There is no pause switch, so copy first. Truncated logs rotate at 3 × 10 MB per container.
+The daily prune (31-day samples, expired sessions, 400-day usage) keeps running while the dashboard is up. There is no pause switch, so copy first. Truncated logs rotate at 3 × 10 MB per container.
 
 ## 2. Detect
 
@@ -61,7 +61,7 @@ A request ID from a log line or an error body finds the other lines of that requ
 
 ## 4. Contain
 
-These are the containment tools that exist. All CLI commands act on the orchestrator's own machine in local mode, or on a remote context with a signed-in instance admin.
+These are the containment tools that exist. All CLI commands act on the dashboard's own machine in local mode, or on a remote context with a signed-in instance admin.
 
 | Situation | Do |
 |---|---|
@@ -73,7 +73,7 @@ These are the containment tools that exist. All CLI commands act on the orchestr
 | A setup link leaked | `lewbox setup-link revoke ID --yes`. A used link cannot be revoked |
 | A workspace is abusing the service | `lewbox org suspend SLUG`. It blocks new sandboxes and keys; the sync loop stops running ones |
 | A profile credential (Cloudflare, S3) leaked | Rotate at the provider, then `lewbox dns-profile update NAME --api-token-stdin` or `lewbox storage-profile update NAME --secret-access-key-stdin`, and run `lewbox node configure` on every node of each cluster that uses it |
-| The orchestrator host is compromised | Stop it: `sudo docker compose --project-directory /opt/apps/lewbox --env-file /opt/apps/lewbox/.ship.env stop lewbox`. Preserve evidence, then restore a known-good backup on a rebuilt host. Treat every secret below as exposed |
+| The dashboard host is compromised | Stop it: `sudo docker compose --project-directory /opt/apps/lewbox --env-file /opt/apps/lewbox/.ship.env stop lewbox`. Preserve evidence, then restore a known-good backup on a rebuilt host. Treat every secret below as exposed |
 | A bad release | `ship rollback lewbox` (the previous image). The database is **not** restored, and migrations do not roll back |
 
 A workspace's own keys stop working when the workspace is suspended, but a **leaked cluster admin token is not something Lewbox can rotate**: no command replaces the token stored for an existing cluster. Revoke the `lewbox-<slug>` token inside AerolVM (`DELETE /v1/tokens/{id}` on the cluster's admin API), mint a new admin token there with the node's operator token, then remove and re-add the cluster with the new token. Removing and adding the cluster deletes its nodes, sandboxes, archives and samples (archive repositories in the bucket are left behind), so it is a last resort; otherwise accept the gap and plan the rotation.
@@ -106,7 +106,7 @@ ship restore lewbox /var/backups/ship/lewbox/pre-v0.2.0-20261112T120000Z.tar.gz
 
 `ship restore` takes a `pre-restore` backup first, stops Lewbox, puts the files back with their owners, removes stale `-wal`/`-shm` files, and starts the version that wrote the backup.
 
-Confirm `https://DOMAIN/v0/health` is OK, then `lewbox status --check` and `lewbox cluster list`. A restored database brings back accounts, sessions and tokens that were deleted or revoked since the backup: disable or revoke them again before reopening access. If the compromise was in the orchestrator itself, also rotate the provider credentials that the host could read and rebuild from a clean image.
+Confirm `https://DOMAIN/v0/health` is OK, then `lewbox status --check` and `lewbox cluster list`. A restored database brings back accounts, sessions and tokens that were deleted or revoked since the backup: disable or revoke them again before reopening access. If the compromise was in the dashboard itself, also rotate the provider credentials that the host could read and rebuild from a clean image.
 
 ## 6. Notify
 

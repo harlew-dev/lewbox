@@ -157,8 +157,8 @@ func (a *app) updateAerolVM(ctx context.Context, o *updateOptions) error {
 
 	// Upgrading one Raft member on its own leaves the cluster on mixed
 	// versions, so a cluster of more than one node needs the rolling upgrade.
-	// Ask this machine's AerolVM, not the orchestrator: it is the authority,
-	// and an orchestrator that can't be reached must not let the upgrade
+	// Ask this machine's AerolVM, not the dashboard: it is the authority,
+	// and a dashboard that can't be reached must not let the upgrade
 	// through.
 	members, err := a.localClusterSize(ctx, a.host().runner)
 	if err != nil {
@@ -200,7 +200,7 @@ func (a *app) updateAerolVM(ctx context.Context, o *updateOptions) error {
 		return err
 	}
 	// The cluster's node settings decide the runtime, advanced settings and
-	// push lines. A node in a cluster must reach the orchestrator: writing
+	// push lines. A node in a cluster must reach the dashboard: writing
 	// guessed files over the cluster's would be worse than not upgrading.
 	files := defaultNodeFiles(state)
 	if state.Cluster != "" {

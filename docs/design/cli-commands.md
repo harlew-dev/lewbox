@@ -19,18 +19,18 @@ This replaced the first draft ([archive/cli-first-draft.md](archive/cli-first-dr
 
 ## The common flows
 
-**1. One machine, for development.** Run the orchestrator and AerolVM on your laptop.
+**1. One machine, for development.** Run the dashboard and AerolVM on your laptop.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/harlew-dev/lewbox/main/install.sh | sh
 lewbox install --mode local          # AerolVM on 127.0.0.1:21212, no TLS
 lewbox node add                       # starts a one-node cluster named after this host and registers it
-lewbox serve                          # orchestrator on :8080
+lewbox serve                          # dashboard on :8080
 ```
 
 `lewbox onboard` asks these questions and does the same thing.
 
-**2. A production cluster on three machines.** The orchestrator runs somewhere else, already set up.
+**2. A production cluster on three machines.** The dashboard runs somewhere else, already set up.
 
 ```bash
 # On the first machine
@@ -54,12 +54,12 @@ aerolvm token create --name lewbox --role admin --team '*' --expires-in 36500d \
       --endpoint-url https://us-north.api.acme.dev --runtime docker --admin-token-stdin
 ```
 
-**4. Run the orchestrator as a service.**
+**4. Run the dashboard as a service.**
 
 ```bash
-lewbox orchestrator enable --port 8000 --public-url https://lewbox.acme.dev   # systemd unit, started at boot
-lewbox orchestrator status
-lewbox orchestrator logs -f
+lewbox dashboard enable --port 8000 --public-url https://lewbox.acme.dev   # systemd unit, started at boot
+lewbox dashboard status
+lewbox dashboard logs -f
 ```
 
 **5. Keep everything up to date.**
@@ -78,7 +78,7 @@ lewbox cluster upgrade eu-west  # rolling AerolVM upgrade of a whole cluster
 
 **Runs on** says where the command must run:
 - **this machine**: it changes the machine you're on, and runs one step at a time with `sudo`;
-- **orchestrator host**: it needs the database directly (local mode);
+- **dashboard host**: it needs the database directly (local mode);
 - **anywhere**: it calls the Lewbox API, either in-process in local mode or over HTTP once you're signed in ([conventions.md §5](cli-conventions.md#51-local-and-remote-mode)).
 
 ### Getting started
@@ -103,19 +103,19 @@ Details in [aerolvm.md](aerolvm-integration.md).
 | `lewbox firewall enable [--peers <cidr>] [--allow <port[/proto]>] [--reset[=false]] [--dry-run]` | Turns on ufw with the ports this node needs (mode ports, cluster ports from the private network only, AerolVM's sandbox node-guard rules). Offers to reset ufw when it has rules Lewbox doesn't set (`[Y/n]`) | this machine | ✅ |
 | `lewbox uninstall` | Prints the manual steps to remove AerolVM. AerolVM's installer has no uninstall, so Lewbox doesn't guess | this machine | ❓ (AerolVM releases now ship `uninstall.sh`) |
 
-### Orchestrator (the Lewbox server)
+### Dashboard
 
 | Command | What it does | Runs on | Status |
 |---|---|---|---|
-| `lewbox orchestrator serve [--port <n>\|--listen <addr>] [--public-url <url>] [--database-url <url>] [--config <file>]` | Runs the orchestrator in the foreground: API, console, portal and background jobs. `--port 8000` means `:8000`; `--listen 127.0.0.1:8000` sets the whole address. Giving both is an error | orchestrator host | ✅ |
-| `lewbox serve [flags]` | Shorter name for `orchestrator serve`, with the same flags | orchestrator host | ✅ |
-| `lewbox orchestrator enable [serve flags] [--user <u>]` | Installs a `lewbox-orchestrator` systemd unit that runs `orchestrator serve` with these flags, enables it at boot and starts it | orchestrator host | 📋 |
-| `lewbox orchestrator disable` | Stops the service and removes the unit. The database and keyring are kept | orchestrator host | 📋 |
-| `lewbox orchestrator status` | Is it running, on which address, which version, database reachable, migrations current, keyring loaded | orchestrator host | ✅ (listening, health, version) |
-| `lewbox orchestrator logs [-f] [--since <dur>]` | `journalctl -u lewbox-orchestrator`, as JSON lines | orchestrator host | 📋 |
-| `lewbox orchestrator migrate [up\|status]` | Runs or shows database migrations. They also run on start (`migrate_on_start`) | orchestrator host | 📋 (migrations run on start) |
-| `lewbox orchestrator config` | Prints the effective config, with each value's source (flag, env, file, default). Secrets are masked | orchestrator host | 📋 |
-| `lewbox orchestrator keyring init\|rotate` | Creates or rotates the envelope-encryption keyring (MVP §14). Back it up: without it, cluster admin tokens can't be decrypted | orchestrator host | 📋 (a keyring file is created on first use) |
+| `lewbox dashboard serve [--port <n>\|--listen <addr>] [--public-url <url>] [--database-url <url>] [--config <file>]` | Runs the dashboard in the foreground: API, admin dashboard, customer dashboard and background jobs. `--port 8000` means `:8000`; `--listen 127.0.0.1:8000` sets the whole address. Giving both is an error | dashboard host | ✅ |
+| `lewbox serve [flags]` | Shorter name for `dashboard serve`, with the same flags | dashboard host | ✅ |
+| `lewbox dashboard enable [serve flags] [--user <u>]` | Installs a `lewbox-dashboard` systemd unit that runs `dashboard serve` with these flags, enables it at boot and starts it | dashboard host | 📋 |
+| `lewbox dashboard disable` | Stops the service and removes the unit. The database and keyring are kept | dashboard host | 📋 |
+| `lewbox dashboard status` | Is it running, on which address, which version, database reachable, migrations current, keyring loaded | dashboard host | ✅ (listening, health, version) |
+| `lewbox dashboard logs [-f] [--since <dur>]` | `journalctl -u lewbox-dashboard`, as JSON lines | dashboard host | 📋 |
+| `lewbox dashboard migrate [up\|status]` | Runs or shows database migrations. They also run on start (`migrate_on_start`) | dashboard host | 📋 (migrations run on start) |
+| `lewbox dashboard config` | Prints the effective config, with each value's source (flag, env, file, default). Secrets are masked | dashboard host | 📋 |
+| `lewbox dashboard keyring init\|rotate` | Creates or rotates the envelope-encryption keyring (MVP §14). Back it up: without it, cluster admin tokens can't be decrypted | dashboard host | 📋 (a keyring file is created on first use) |
 | `lewbox health` | Calls `GET /v0/health` | anywhere | ✅ |
 | `lewbox hello [name]` | Example command | anywhere | removed |
 
@@ -123,17 +123,17 @@ Details in [aerolvm.md](aerolvm-integration.md).
 
 | Command | What it does | API | Status |
 |---|---|---|---|
-| `lewbox login [<url>] [--email <e> --password-stdin] [--token[=<t>]]` | Signs in to a Lewbox server and saves a context. It prompts for email and password. `--token` saves an access token (`lbp_…`) or admin key (`lba_…`) instead, read from stdin or a no-echo prompt (`--key-stdin` is the old name). A browser and device-code flow comes later | `POST /v0/auth/login` | ✅ |
+| `lewbox login [<url>] [--email <e> --password-stdin] [--token[=<t>]]` | Signs in to a Lewbox dashboard and saves a context. It prompts for email and password. `--token` saves an access token (`lbp_…`) or admin key (`lba_…`) instead, read from stdin or a no-echo prompt (`--key-stdin` is the old name). A browser and device-code flow comes later | `POST /v0/auth/login` | ✅ |
 | `lewbox token create\|list\|revoke [--user <email>]` | An account's access tokens (D38) | `/v0/access-tokens` | ✅ |
 | `lewbox logout [--all]` | Ends the session and deletes the saved token, for the current context (or all of them) | `POST /v0/auth/logout` | ✅ |
 | `lewbox whoami` | Account, whether it is an instance admin, how you're signed in (session or local) and the context. Organizations and roles come later | `GET /v0/profile` | ✅ |
-| `lewbox context list\|use <name>\|remove <name>` | One context per Lewbox server you use (for example `local`, `prod`). `--context` and `LEWBOX_CONTEXT` choose one for a single command | local only | ✅ |
+| `lewbox context list\|use <name>\|remove <name>` | One context per Lewbox dashboard you use (for example `local`, `prod`). `--context` and `LEWBOX_CONTEXT` choose one for a single command | local only | ✅ |
 
 ### Accounts and organizations
 
 | Command | What it does | API | Status |
 |---|---|---|---|
-| `lewbox user create <email> [--instance-admin] [--password-stdin]` | Creates an account; prompts for the password on a terminal. On the orchestrator host, in local mode, this is also how you create the first instance admin (or set `LEWBOX_BOOTSTRAP_ADMIN_EMAIL` and `…_PASSWORD` for `serve`). An email invite comes with SMTP | `POST /v0/users` (add to MVP §12) | ✅ |
+| `lewbox user create <email> [--instance-admin] [--password-stdin]` | Creates an account; prompts for the password on a terminal. On the dashboard host, in local mode, this is also how you create the first instance admin (or set `LEWBOX_BOOTSTRAP_ADMIN_EMAIL` and `…_PASSWORD` for `serve`). An email invite comes with SMTP | `POST /v0/users` (add to MVP §12) | ✅ |
 | `lewbox user list\|get <email\|id>` | Lists or shows accounts (instance admins; anyone can get their own) | `GET /v0/users`, `GET /v0/users/{user}` | ✅ |
 | `lewbox user disable\|enable <email\|id>` | Blocks or allows sign-in; disabling ends the account's sessions. The last enabled instance admin can't be disabled | `POST`/`DELETE /v0/users/{user}/suspension` | ✅ |
 | `lewbox user remove <email\|id>` | Deletes an account and its sessions. Asks to confirm; refuses the last enabled instance admin | `DELETE /v0/users/{user}` | ✅ |
@@ -170,7 +170,7 @@ A Lewbox cluster is one AerolVM cluster. A single machine is a one-node cluster 
 
 | Command | What it does | Runs on | Status |
 |---|---|---|---|
-| `lewbox node add [<name>] --cluster <cluster\|node>` | **Joins this machine to an existing cluster.** `--cluster` takes the cluster's slug, or the name of any node in it. It gets a single-use join token through the orchestrator, then runs `install.sh join`. Needs `lewbox install` first | this machine | ✅ |
+| `lewbox node add [<name>] --cluster <cluster\|node>` | **Joins this machine to an existing cluster.** `--cluster` takes the cluster's slug, or the name of any node in it. It gets a single-use join token through the dashboard, then runs `install.sh join`. Needs `lewbox install` first | this machine | ✅ |
 | `lewbox node add [<name>] [--new-cluster <slug>]` | **Starts a new one-node cluster on this machine** (`install.sh init`), and registers it. The slug defaults to the node name, and the node name defaults to the hostname | this machine | ✅ |
 | `lewbox node add <name> --url <url>` | Registers a node by URL, without touching any machine. Replaced by `cluster add` in M2 | anywhere | ✅ (kept for registering a node by hand) |
 | `lewbox node list [--cluster <slug>]` | Every node, with its cluster, role, version, health and whether it's cordoned. Nodes come from each cluster's member list | anywhere | ✅ |
@@ -214,7 +214,7 @@ A Lewbox cluster is one AerolVM cluster. A single machine is a one-node cluster 
 
 | First build | Now | Why |
 |---|---|---|
-| `lewbox orchestrator [--listen :8080]` | `lewbox orchestrator serve [--port\|--listen]`, short form `lewbox serve` | `orchestrator` is now a group (`serve`, `status`; later `enable`, `logs`, `migrate`…). The bare `orchestrator` still serves, with a warning on stderr |
+| `lewbox orchestrator [--listen :8080]` | `lewbox dashboard serve [--port\|--listen]`, short form `lewbox serve` | `dashboard` is now a group (`serve`, `status`; later `enable`, `logs`, `migrate`…). The bare `orchestrator` still serves as an alias, with a warning on stderr |
 | `lewbox node add <name> --url <url>` only | `lewbox node add [--new-cluster\|--cluster]` on the machine itself; `--url` still works; `cluster add` for clusters that already exist | Lewbox registers clusters and gets their nodes from AerolVM (MVP §2, §7.1) |
 | `lewbox node remove` unregistered only | drains, takes the node out of the cluster, unregisters, asks to confirm | A node gone from Lewbox but still in the cluster would keep taking sandboxes, and the next sync would add it back |
 | `lewbox node install` (old doc) | `lewbox install` + `lewbox node add` | A node that has booted alone can't then join a cluster ([aerolvm.md §1](aerolvm-integration.md#1-why-install-and-node-add-are-separate)) |
@@ -232,7 +232,7 @@ A Lewbox cluster is one AerolVM cluster. A single machine is a one-node cluster 
 2. **`--cluster` takes a node or a cluster.** Built as described: if a cluster slug and a node name match different clusters, the command fails with `conflict` and asks for `cluster/<slug>` or `node/<name>`. We could instead make slugs and node names share one namespace per organization, so this can't happen.
 3. **Sandbox commands** (`lewbox new`, `exec`, `ssh`). Either they call the cluster directly with a cluster key, or we point people to `aerolvm`. Lewbox itself stays out of the sandbox path either way.
 4. **Where releases live** (GitHub, or our own domain). `update` reads `release.json`, `checksums.txt` and `lewbox_<os>_<arch>` from `LEWBOX_RELEASE_URL` (default: GitHub releases of harlew-dev/lewbox, which has none yet).
-5. **Docker installs.** `lewbox update` inside the orchestrator image should refuse and tell you to pull a new image. `orchestrator enable` makes no sense there either.
+5. **Docker installs.** `lewbox update` inside the dashboard image should refuse and tell you to pull a new image. `dashboard enable` makes no sense there either.
 6. **Organizations.** Everything is instance-wide today: a user is an instance admin or read-only. Organizations, members and admin keys (MVP M1) change every permission check.
 
 Answered by the dev cluster (2026-11-11): an `--role admin --team '*'` token can mint join tokens; AerolVM removes members with `DELETE /v1/cluster/nodes/{id}`; see also [aerolvm.md §7](aerolvm-integration.md#7-questions-answered-by-the-dev-cluster).

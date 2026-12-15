@@ -87,7 +87,7 @@ The token is read from stdin, so it never appears in your shell history or in `p
 
 | Flag | |
 |---|---|
-| `--admin-url` | Where the orchestrator reaches the cluster's API (required) |
+| `--admin-url` | Where the dashboard reaches the cluster's API (required) |
 | `--endpoint-url` | What your customers' SDKs use. Defaults to `--admin-url` |
 | `--runtime` | `docker` (default) or `firecracker`. Every node must offer it |
 | `--name` | A display name. Defaults to the slug |

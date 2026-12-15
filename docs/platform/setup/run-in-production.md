@@ -1,13 +1,13 @@
 ---
 title: Run in production
-description: Keep the orchestrator running as a systemd service behind TLS, and back up what matters.
+description: Keep the dashboard running as a systemd service behind TLS, and back up what matters.
 order: 5
 section: Set up
 ---
 
 `lewbox serve` is one process with no dependencies, so production is mostly about keeping it running, putting TLS in front of it, and backing it up.
 
-Trying Lewbox first? The [Quickstart](../getting-started/quickstart.md) is the short path. [Run the orchestrator](run-the-orchestrator.md) has the `lewbox serve` flags, the first admin and where data lives; this page covers only what changes in production.
+Trying Lewbox first? The [Quickstart](../getting-started/quickstart.md) is the short path. [Run the dashboard](run-the-dashboard.md) has the `lewbox serve` flags, the first admin and where data lives; this page covers only what changes in production.
 
 ## Run it as a service
 
@@ -29,7 +29,7 @@ Create a system account for the service, with its data folder. It has no passwor
 
 ```ini
 [Unit]
-Description=Lewbox orchestrator
+Description=Lewbox dashboard
 After=network-online.target
 Wants=network-online.target
 
@@ -63,18 +63,18 @@ WantedBy=multi-user.target
    journalctl -u lewbox -f
    ```
 
-7. Create the first admin. Or use the bootstrap variables from [Run the orchestrator](run-the-orchestrator.md#create-the-first-admin):
+7. Create the first admin. Or use the bootstrap variables from [Run the dashboard](run-the-dashboard.md#create-the-first-admin):
 
    ```bash
    sudo -u lewbox-server LEWBOX_DB=/var/lib/lewbox/lewbox.db LEWBOX_KEYRING_FILE=/var/lib/lewbox/keyring.key lewbox user create you@example.com --instance-admin
    ```
 
 > [!NOTE]
-> `lewbox orchestrator enable` will write this unit for you; it's planned, not built yet.
+> `lewbox dashboard enable` will write this unit for you; it's planned, not built yet.
 
 ## Put TLS in front
 
-The orchestrator speaks plain HTTP. Passwords and session tokens cross the network when people sign in, so serve it over HTTPS. With Caddy:
+The dashboard speaks plain HTTP. Passwords and session tokens cross the network when people sign in, so serve it over HTTPS. With Caddy:
 
 ```caddy
 lewbox.example.com {

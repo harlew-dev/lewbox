@@ -1,11 +1,11 @@
 # Images for the Lewbox dev cluster (see README.md). Build from the repo root:
 #
 #   docker build -f deploy/dev-cluster/Dockerfile --target node -t lewbox-node:dev .
-#   docker build -f deploy/dev-cluster/Dockerfile --target orchestrator -t lewbox:dev .
+#   docker build -f deploy/dev-cluster/Dockerfile --target dashboard -t lewbox:dev .
 #
 # compose.yaml does both.
 
-# The web console, which the binary embeds. .dockerignore leaves out a local
+# The dashboard UI, which the binary embeds. .dockerignore leaves out a local
 # web/dist, so it is built here, the same way the repo-root Dockerfile does.
 FROM node:24-alpine AS web
 WORKDIR /src/web
@@ -26,8 +26,8 @@ RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${VERSION}"
  && mkdir -p /out/data
 
 # ---------------------------------------------------------------------------
-# orchestrator: just the lewbox binary, running `lewbox serve`.
-FROM gcr.io/distroless/static-debian12:nonroot AS orchestrator
+# dashboard: just the lewbox binary, running `lewbox serve`.
+FROM gcr.io/distroless/static-debian12:nonroot AS dashboard
 COPY --from=build /out/lewbox /usr/local/bin/lewbox
 COPY --from=build --chown=nonroot:nonroot /out/data /data
 ENV LEWBOX_DB=/data/lewbox.db LEWBOX_KEYRING_FILE=/data/keyring.key

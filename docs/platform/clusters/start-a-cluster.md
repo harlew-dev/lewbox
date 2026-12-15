@@ -9,7 +9,7 @@ On the machine that will be the cluster's first node, you run `lewbox install` a
 
 ## Before you start
 
-- The orchestrator is running, this machine can reach it, and you have an admin account. By default `lewbox serve` listens on `127.0.0.1` only: for nodes on other machines, put TLS in front of it or run it with `--listen :8080`. See [Run the orchestrator](../setup/run-the-orchestrator.md#start-it).
+- The dashboard is running, this machine can reach it, and you have an admin account. By default `lewbox serve` listens on `127.0.0.1` only: for nodes on other machines, put TLS in front of it or run it with `--listen :8080`. See [Run the dashboard](../setup/run-the-dashboard.md#start-it).
 - The machine meets the [requirements](../setup/requirements.md), and `lewbox` is installed on it ([Install the CLI](../setup/install-the-cli.md)).
 - You're logged in as a normal user that can use `sudo`, not as root. If the server only has `root`, [create a user first](../setup/install-the-cli.md#first-a-normal-user-with-sudo).
 
@@ -89,7 +89,7 @@ In order, Lewbox:
 1. starts AerolVM as the first node of a new cluster, with a join token Lewbox chose that expires in a minute (Lewbox joins later nodes with its own single-use tokens, and replaces AerolVM's printed `curl … | sudo bash` join line with the `lewbox node add` command);
 2. turns on the AerolVM settings Lewbox needs (identity, long-lived keys, a create policy that allows only this cluster's runtime, and by default a block on [private networks](advanced-settings.md#private-networks));
 3. creates an admin token for Lewbox on the machine itself, over `127.0.0.1`;
-4. registers the cluster with the orchestrator, which checks it and stores the token encrypted. In domain mode with a DNS profile, it sends this node's public IP too: the domain has no DNS records yet, so the orchestrator reaches the node at that IP, then creates the records ([DNS profiles](dns-profiles.md#the-records-lewbox-keeps)).
+4. registers the cluster with the dashboard, which checks it and stores the token encrypted. In domain mode with a DNS profile, it sends this node's public IP too: the domain has no DNS records yet, so the dashboard reaches the node at that IP, then creates the records ([DNS profiles](dns-profiles.md#the-records-lewbox-keeps)).
 
 The node name defaults to the machine's short hostname, and the cluster slug defaults to the node name.
 
@@ -139,7 +139,7 @@ By default, Lewbox and your customers use the same URL. If customers should use 
 lewbox node add node-1 --new-cluster eu-west --endpoint-url https://eu-west.api.example.com
 ```
 
-`--admin-url` changes the address the orchestrator uses, and `--advertise` changes the IP that other nodes use to reach this one.
+`--admin-url` changes the address the dashboard uses, and `--advertise` changes the IP that other nodes use to reach this one.
 
 ## Next
 

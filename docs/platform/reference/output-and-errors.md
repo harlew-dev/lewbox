@@ -25,7 +25,7 @@ Progress (checks, commands about to run, installer output) goes to **stderr**. s
 
 ## Errors
 
-Every error from the orchestrator or a check has the same shape, from the CLI (on stderr) and the API:
+Every error from the dashboard or a check has the same shape, from the CLI (on stderr) and the API:
 
 ```json
 {"error":{"code":"invalid_request","message":"cluster \"eu-west\" failed its checks","details":[{"name":"admin_token","ok":false,"fatal":true,"detail":"whoami returned 401: check SB_IDENTITY_ENABLED=true on every node …"}]}}
@@ -44,7 +44,7 @@ On a terminal, the CLI prints `Error: <message>` instead, followed by any failed
 | `invalid_request` | 422 | A parsed value breaks a rule (`details.field` names the field), or a quota is reached (no field) |
 | `rate_limited` | 429 | Too many requests, sign-in attempts or creations. `details.retry_after_seconds` (and the `Retry-After` header) says how long to wait |
 | `unavailable` | 503 | A dependency is down (AerolVM, the database, S3, Cloudflare), or too many passwords are being checked at once. `Retry-After` says how long to wait |
-| `internal` | 500 | A bug. The body carries a `request_id`; the orchestrator's log has the cause under it |
+| `internal` | 500 | A bug. The body carries a `request_id`; the dashboard's log has the cause under it |
 | `precondition_failed` | — | CLI-only: a check on this machine failed. `details` lists the checks; it is never an HTTP response |
 
 ## Exit codes

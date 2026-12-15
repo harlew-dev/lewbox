@@ -1,4 +1,4 @@
-// The console's typed client for the orchestrator's /v0 API, one module per
+// The console's typed client for the dashboard's /v0 API, one module per
 // resource. Types live in src/types and are re-exported here so callers keep
 // using `api.User` and the rest of the domain vocabulary.
 

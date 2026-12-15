@@ -110,7 +110,7 @@ export function WorkspaceSwitcher({ navbar = false, className }: { navbar?: bool
               <DropdownDivider />
               <DropdownItem href={routes.admin.overview()}>
                 <WrenchScrewdriverIcon data-slot="icon" />
-                <DropdownLabel>Operator console</DropdownLabel>
+                <DropdownLabel>Admin dashboard</DropdownLabel>
               </DropdownItem>
             </>
           )}

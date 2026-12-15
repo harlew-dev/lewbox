@@ -62,7 +62,7 @@ export function ServersPage() {
     <>
       <PageHeader
         title="Servers"
-        description="The AerolVM clusters this orchestrator manages, and their nodes."
+        description="The AerolVM clusters this dashboard manages, and their nodes."
         actions={
           <AddServerMenu
             clusters={clusterList}

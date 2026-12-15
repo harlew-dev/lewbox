@@ -79,7 +79,7 @@ lewbox cluster upgrade eu-west --version v0.7.8 --allow-downtime --yes   # v0.7.
 lewbox cluster upgrade eu-west --allow-downtime --yes
 ```
 
-The cluster's page in the web console plans and starts the same rollout, with an **Upgrade cluster** dialog and a live section on each node's progress, plus stop, resume, roll back and finalize.
+The cluster's page in the admin dashboard plans and starts the same rollout, with an **Upgrade cluster** dialog and a live section on each node's progress, plus stop, resume, roll back and finalize.
 
 Follow and control it with:
 

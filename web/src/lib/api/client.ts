@@ -1,4 +1,4 @@
-// The one HTTP helper for the orchestrator's /v0 API. The browser sends the
+// The one HTTP helper for the dashboard's /v0 API. The browser sends the
 // session cookie; credentials are same-origin and the API speaks JSON. Only
 // this module calls fetch; the resource modules call request.
 

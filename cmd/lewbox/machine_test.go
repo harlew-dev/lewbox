@@ -208,7 +208,7 @@ func (h *harness) runCLI(stdin string, args ...string) (string, string, int) {
 	return out.String(), errOut.String(), code
 }
 
-// cliWith runs the CLI against the test orchestrator's database in local
+// cliWith runs the CLI against the test dashboard's database in local
 // mode, with the harness's machine dependencies.
 func (e *env) cliWith(h *harness, stdin string, args ...string) (string, string, int) {
 	e.t.Helper()
@@ -1824,7 +1824,7 @@ func TestNodeCleanupAsRootUsesNoSudo(t *testing.T) {
 // private networks blocked.
 var blocked = machine.AdvancedSettings{BlockPrivateEgress: true}
 
-// TestClusterRepair gives the orchestrator a fresh admin token after the
+// TestClusterRepair gives the dashboard a fresh admin token after the
 // stored one was revoked: the cluster recovers without being removed.
 func TestClusterRepair(t *testing.T) {
 	e := newEnv(t)

@@ -5,7 +5,7 @@ order: 1
 section: Reference
 ---
 
-The portal uses the same HTTP API your backend can. It sends and returns JSON, and unknown fields in a request body are rejected.
+The dashboard uses the same HTTP API your backend can. It sends and returns JSON, and unknown fields in a request body are rejected.
 
 - Base URL: your provider's Lewbox address, for example `https://lewbox.example.com/v0`.
 - Errors: `{"error":{"code","message","details"}}`. `400` means the request could not be read; `422` means a value breaks a rule (`details.field` names it) or a quota is reached; `409` means the workspace's current state forbids it; `503` means a region or dependency is down (`Retry-After` says how long to wait).
@@ -48,7 +48,7 @@ Creating workspaces and keys has its own hourly budget, checked before anything 
 {"error":{"code":"rate_limited","message":"too many sandbox keys created; try again in 3233 seconds","details":{"retry_after_seconds":3233}}}
 ```
 
-Windows are aligned to the hour, so `Retry-After` is the time left in the current hour. Instance admins are exempt from the workspace limit but not the key limits. Your provider can turn a limit off or change it on the orchestrator.
+Windows are aligned to the hour, so `Retry-After` is the time left in the current hour. Instance admins are exempt from the workspace limit but not the key limits. Your provider can turn a limit off or change it.
 
 Routes that act on a workspace name it in the path: `/v0/organizations/{organization}/…`, where `{organization}` is its slug or ID. A management key acts only for its own workspace, and any other workspace path gets the same `404` as a missing one.
 

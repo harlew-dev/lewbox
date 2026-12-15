@@ -2,14 +2,14 @@
 
 ## Get started
 - [Quickstart](getting-started/quickstart.md)
-- [Use the web console](getting-started/web-console.md)
+- [Use the dashboard](getting-started/use-the-dashboard.md)
 - [Concepts](getting-started/concepts.md)
 - [Try it with Docker](getting-started/try-with-docker.md)
 
 ## Set up
 - [Requirements](setup/requirements.md)
 - [Install the CLI](setup/install-the-cli.md)
-- [Run the orchestrator](setup/run-the-orchestrator.md)
+- [Run the dashboard](setup/run-the-dashboard.md)
 - [Run with Docker](setup/run-with-docker.md)
 - [Run in production](setup/run-in-production.md)
 - [Run on Windows (WSL2)](setup/run-on-wsl.md)
@@ -50,5 +50,5 @@
 
 ## For contributors
 - [AGENTS.md](../../AGENTS.md)
-- [Web console development](../../web/README.md)
+- [Dashboard development](../../web/README.md)
 - [Dev cluster](../../deploy/dev-cluster/README.md)

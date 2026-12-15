@@ -1,6 +1,8 @@
-# Web console
+# Dashboard web UI
 
-The React app in `web/` is the Lewbox web console. Vite builds it into `web/dist`, and the Go binary embeds that folder, so `lewbox serve` serves the console, the `/v0` API and the documentation from one origin. The user-facing guide is [Use the web console](../docs/platform/getting-started/web-console.md); this page is for people changing the app.
+The React app in `web/` is the Lewbox dashboard's web UI. Vite builds it into `web/dist`, and the Go binary embeds that folder, so `lewbox serve` serves the dashboard's web UI, the `/v0` API and the documentation from one origin. The user-facing guide is [Use the dashboard](../docs/platform/getting-started/use-the-dashboard.md); this page is for people changing the app.
+
+**What words mean where.** The UI is the **dashboard**, with the **admin dashboard** at `/admin` and the **customer dashboard** at `/`. Code identifiers and comments still say `console` for the admin dashboard and `portal` for the customer dashboard: `ConsoleLayout`, `PortalLayout`, `src/pages/portal/`, `Console()`, `Portal()`, `PortalSandboxesTab`.
 
 ## Stack
 
@@ -11,7 +13,7 @@ The React app in `web/` is the Lewbox web console. Vite builds it into `web/dist
 | Vite 6 | Dev server and production build (`web/vite.config.ts` is reused by Vitest) |
 | Tailwind CSS v4 | Through `@tailwindcss/vite`; styles start in `src/styles/app.css` |
 | `@harlew-dev/ui` | The component library, vendored as `web/vendor/*.tgz` |
-| `@base-ui/react`, Heroicons, Motion | The library's primitives and the console's icons and transitions |
+| `@base-ui/react`, Heroicons, Motion | The library's primitives and the dashboard's icons and transitions |
 | `react-markdown`, `remark-gfm`, `github-slugger` | Documentation pages |
 
 The UI library is a local tarball rather than a registry dependency because the Docker build context is this repository only. A published package would need network access and a version to resolve at image-build time; the tarball is copied in with `web/vendor`.
@@ -23,16 +25,16 @@ The UI library is a local tarball rather than a registry dependency because the 
 - `web/vite.config.ts` writes the bundle to `web/dist` and puts back `web/dist/.gitkeep`, which keeps the folder embeddable before the first build.
 - `web/embed.go` embeds `all:dist` into the binary. `web.DistFS()` returns the embedded folder.
 - `internal/webui/webui.go` is the top-level HTTP handler. It sends `/v0` to the API, serves files from the bundle, and answers every other `GET` with `index.html` so the single-page app owns its routes. A missing file under `/assets/` is a 404 rather than the app, so an old hashed bundle does not turn into a script with the wrong MIME type.
-- `LEWBOX_WEB_DIR` serves the console from a folder on disk instead of the embedded copy. Restart the server after a build.
+- `LEWBOX_WEB_DIR` serves the dashboard's web UI from a folder on disk instead of the embedded copy. Restart the server after a build.
 
 The handler also sets the security headers: `Content-Security-Policy` on HTML, `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin` and `X-Frame-Options: DENY`. Hashed assets get a one-year immutable cache; everything else is `no-cache`.
 
 ## Development
 
-Run the orchestrator and the Vite dev server in two terminals:
+Run the dashboard and the Vite dev server in two terminals:
 
 ```bash
-make run     # builds the console and binary, then serves on :8080
+make run     # builds the web UI and binary, then serves on :8080
 make dev     # Vite on :5173, proxying /v0 to 127.0.0.1:8080
 ```
 
@@ -42,7 +44,7 @@ Open `http://localhost:5173/`. The Vite server proxies `/v0` to the Go server, s
 
 ## Authentication
 
-The console never holds a token. `POST /v0/auth/session` sets an `HttpOnly` cookie and returns the user and the expiry, never a token; every later request sends the cookie. `src/lib/api/client.ts` is the only place that calls `fetch`, and it always uses `credentials: 'same-origin'`. Sign-in, sign-up and `/v0/profile` return the session's CSRF token; `client.ts` keeps it in memory only (never in storage or a URL) and sends it as `X-CSRF-Token` on every non-GET request, and drops it at sign-out or on a `401`.
+The dashboard's web UI never holds a token. `POST /v0/auth/session` sets an `HttpOnly` cookie and returns the user and the expiry, never a token; every later request sends the cookie. `src/lib/api/client.ts` is the only place that calls `fetch`, and it always uses `credentials: 'same-origin'`. Sign-in, sign-up and `/v0/profile` return the session's CSRF token; `client.ts` keeps it in memory only (never in storage or a URL) and sends it as `X-CSRF-Token` on every non-GET request, and drops it at sign-out or on a `401`.
 
 A `401` from an ordinary request dispatches `lewbox:unauthorized`. `AuthProvider` listens for it, clears the user, and `RequireAuth` sends the browser to `/login` with a `next` parameter. The sign-in, sign-up, sign-out and `/v0/profile` calls opt out of that redirect. `AuthProvider` also keeps the account's organizations from `/v0/profile`; `reloadOrganizations()` refreshes them after joining, leaving or renaming one.
 
@@ -60,20 +62,20 @@ Every paged list uses the same state and table pieces:
 - A list page renders `SearchField` as the filter bar's `leading`, then `FilterBar` from `src/components/filter-bar.tsx`, then `PaginatedTable`. Filter options are fixed values, the unpaged region and plan lists, or `src/lib/list-options.ts` loaders that search and page the API (workspaces, accounts).
 - The audit trail keeps cursor paging. Its filters and range live in the URL too, and `from`/`to` are built from the range badge at request time.
 
-## Two sides: portal and console
+## Two sides: customer dashboard and admin dashboard
 
 The app has two sides, routed in `src/app.tsx` (`src/main.tsx` only mounts it):
 
-- the **portal** at `/` for customers: Home, Sandboxes (with Snapshots as a second tab), and a **Manage** group with API keys, Usage and Plan & Billing (`/plan`), in `src/pages/portal/`. The sidebar header is the workspace switcher (`src/components/workspace-switcher.tsx`): Workspace settings, every workspace the member belongs to (a check on the current one), New workspace… and, for instance admins, the operator console. Workspace settings live under `/settings` in `src/pages/portal/settings/`, with General, Members and API keys (`/settings/api-keys`, only for those who may manage keys); `/team` redirects to `/settings/members`. Customers see region names, never slugs, and a workspace has exactly one region, so portal pages have no region selectors. `PortalRoute` loads the current organization, shows the pending or suspended banner, and hands `{org, can, reload}` to the pages through `usePortalOrg()`. The current organization is the one picked in the switcher (remembered in `localStorage`), otherwise the first.
-- the **console** at `/admin` for instance admins: Home (the Overview page), Workspaces and Users, then the groups **Compute** (Sandboxes, Servers) and **Manage** (Plans, Settings), in `src/pages/admin/`, `src/pages/servers/` and `src/pages/users/`. Workspaces replaced the old Customers pages (`/admin/workspaces`, `/admin/workspaces/:org`); `/admin/customers…` redirects there. `RequireAdmin` shows anyone else the not-found page.
+- the **customer dashboard** at `/` for customers: Home, Sandboxes (with Snapshots as a second tab), and a **Manage** group with API keys, Usage and Plan & Billing (`/plan`), in `src/pages/portal/`. The sidebar header is the workspace switcher (`src/components/workspace-switcher.tsx`): Workspace settings, every workspace the member belongs to (a check on the current one), New workspace… and, for instance admins, **Admin dashboard**. Workspace settings live under `/settings` in `src/pages/portal/settings/`, with General, Members and API keys (`/settings/api-keys`, only for those who may manage keys); `/team` redirects to `/settings/members`. Customers see region names, never slugs, and a workspace has exactly one region, so customer dashboard pages have no region selectors. `PortalRoute` loads the current organization, shows the pending or suspended banner, and hands `{org, can, reload}` to the pages through `usePortalOrg()`. The current organization is the one picked in the switcher (remembered in `localStorage`), otherwise the first.
+- the **admin dashboard** at `/admin` for instance admins: Home (the Overview page), Workspaces and Users, then the groups **Compute** (Sandboxes, Servers) and **Manage** (Plans, Settings), in `src/pages/admin/`, `src/pages/servers/` and `src/pages/users/`. Workspaces replaced the old Customers pages (`/admin/workspaces`, `/admin/workspaces/:org`); `/admin/customers…` redirects there. `RequireAdmin` shows anyone else the not-found page.
 
-Instance admins land on `/admin`; one who belongs to no organization is sent there from `/` too. Everyone else with no workspace is sent to `/onboarding`, where they create one; a user who has a workspace and opens `/onboarding` goes to `/`. The old console paths (`/servers…`, `/clusters…`, `/nodes`, `/users…`, `/organizations…`) redirect under `/admin` for admins. Customers never see the words cluster, node or server: clusters are **regions**. People read **workspace** wherever the API and code say organization (`/v0/organizations`, `api.Organization`, `org`). A workspace has one plan in one region (a subscription the operator assigns); with none, the portal says the provider will enable one. There is no billing anywhere: usage is shown in vCPU-hours, GiB-hours and sandbox-hours only, and Plan & Billing just names the plan and its limits.
+Instance admins land on `/admin`; one who belongs to no organization is sent there from `/` too. Everyone else with no workspace is sent to `/onboarding`, where they create one; a user who has a workspace and opens `/onboarding` goes to `/`. The old admin paths (`/servers…`, `/clusters…`, `/nodes`, `/users…`, `/organizations…`) redirect under `/admin` for admins. Customers never see the words cluster, node or server: clusters are **regions**. People read **workspace** wherever the API and code say organization (`/v0/organizations`, `api.Organization`, `org`). A workspace has one plan in one region (a subscription the operator assigns); with none, the customer dashboard says the provider will enable one. There is no billing anywhere: usage is shown in vCPU-hours, GiB-hours and sandbox-hours only, and Plan & Billing just names the plan and its limits.
 
 `InstanceProvider` (`src/lib/instance.tsx`) loads `/v0/instance` once: the name in the sidebar and whether sign-up is open (the `/signup` page and the link on `/login`).
 
 ## Onboarding and setup links
 
-Sign-up creates only the account: `/signup` sends the new user to `/onboarding` with no workspace. Onboarding (`src/pages/onboarding/`) is outside the portal layout and uses the library's `CenteredLayout` with the logo and an account menu (signed in as, sign out). Its form creates the first workspace and opens the short `/onboarding/getting-started` carousel (`src/components/carousel.tsx`). When sign-up is closed and the visitor has no setup link, onboarding only says to ask the operator for one.
+Sign-up creates only the account: `/signup` sends the new user to `/onboarding` with no workspace. Onboarding (`src/pages/onboarding/`) is outside the customer dashboard layout and uses the library's `CenteredLayout` with the logo and an account menu (signed in as, sign out). Its form creates the first workspace and opens the short `/onboarding/getting-started` carousel (`src/components/carousel.tsx`). When sign-up is closed and the visitor has no setup link, onboarding only says to ask the operator for one.
 
 A setup link is a public page at `/setup/<token>` (`src/pages/setup.tsx`): it asks `POST /v0/setup-links/check` with the token in the body for the plan and region names, then signs the visitor up with the token (or lets a signed-in visitor continue). Onboarding receives the token in router state, never in the URL or `sessionStorage`, and passes it as `setup_token` when creating the workspace; a reload of onboarding loses it. Instance admins create and revoke links on the Workspaces page's **Setup links** tab (`src/pages/admin/setup-links.tsx`); the full URL is shown once, in a `SecretReveal`.
 
@@ -97,11 +99,11 @@ The Go server parses the two embedded documentation books at startup and exposes
 
 Each nav is built from that book's `_nav.md`, and each page has a title, description, markdown, previous and next. `src/pages/docs.tsx` is parametrized by book (`DocsPage` for the customer book, `PlatformDocsPage` for the platform book) and renders pages with `react-markdown` and `remark-gfm`. There is no `rehype-raw`, so raw HTML in markdown is not rendered as HTML. `src/lib/docs-markdown.tsx` supplies the heading ids (one `github-slugger` per page, the ids GitHub would produce), the headings for the `On this page` list, code blocks (the library's `CodeBlock`, with a copy button), GitHub-style alert blocks, and the link component. The typography, the page list and the `On this page` list are library components: `Prose`, `SideNav` and `TableOfContents`. `src/lib/docs-links.ts` resolves a relative markdown link against its book: a page under `docs/consumer/` becomes `/docs/...`, one under `docs/platform/` becomes `/platform/...`, a file elsewhere in the repository (such as `docs/design/`) becomes a GitHub link, and a URL stays external.
 
-Both routes are outside `RequireAuth`, so the books are public. They use the library's `DocsLayout` (a header bar, the page list on the left, no inset card), not the console's `SidebarLayout`; `src/components/docs-layout.tsx` is parametrized by book too, shows "Docs" or "Platform docs" in the header, and gives an instance admin a link to the other book. The portal's Docs link opens `/docs`; the console's opens `/platform`.
+Both routes are outside `RequireAuth`, so the books are public. They use the library's `DocsLayout` (a header bar, the page list on the left, no inset card), not the admin dashboard's `SidebarLayout`; `src/components/docs-layout.tsx` is parametrized by book too, shows "Docs" or "Platform docs" in the header, and gives an instance admin a link to the other book. The customer dashboard's Docs link opens `/docs`; the admin dashboard's opens `/platform`.
 
 ## Add a page
 
-1. Add the route in `src/app.tsx`: inside the `Portal` route for a customer page, inside the `/admin` route for a console page. Public pages (like the docs) go outside `RequireAuth`. Add its URL builder to `src/lib/routes.ts` and use that everywhere. Import the page directly: pages are in the entry bundle, so moving between them never waits for a download, and a page draws its header straight away while only its data shows a placeholder. Keep a page's `PageHeader`, tabs and section headings outside its loading state, as `src/pages/portal/keys.tsx` does. The documentation is the one page loaded on demand (`React.lazy` in `src/app.tsx`), because its markdown renderer is large.
+1. Add the route in `src/app.tsx`: inside the `Portal` route for a customer dashboard page, inside the `/admin` route for an admin dashboard page. Public pages (like the docs) go outside `RequireAuth`. Add its URL builder to `src/lib/routes.ts` and use that everywhere. Import the page directly: pages are in the entry bundle, so moving between them never waits for a download, and a page draws its header straight away while only its data shows a placeholder. Keep a page's `PageHeader`, tabs and section headings outside its loading state, as `src/pages/portal/keys.tsx` does. The documentation is the one page loaded on demand (`React.lazy` in `src/app.tsx`), because its markdown renderer is large.
 2. Add a sidebar item in `src/components/portal-layout.tsx` or `src/components/console-layout.tsx`. Both fill in `AppShell` (`src/components/app-shell.tsx`), which holds the logo, Docs and the account menu.
    Build the page from `@harlew-dev/ui` components (`PageHeader`, `Table`, `Stat`, `ErrorNotice onRetry`, charts from `@harlew-dev/ui/chart`, …). If a piece is missing, add it to the library and re-vendor it (below) rather than writing a component in this app: `src/components/` only holds Lewbox's own wiring (layouts filled in, the account menu, status badges, the sandbox and key tables, the key expiry picker, limit meters, the usage chart).
 3. Add a typed function to the resource's module under `src/lib/api/` (`src/lib/api/client.ts` is the only module that calls `fetch`); its request and response types live in `src/types/`. Return the existing interfaces or add one there. Routes that act on one workspace take it as a workspace argument and build `/v0/organizations/${ref(org)}/...`; workspace-less calls use the operator all-workspace routes where one exists. Delete calls return `Promise<void>`: the API answers `204` with no body, so a page refreshes its list after one instead of reading the response.
@@ -115,18 +117,18 @@ Both routes are outside `RequireAuth`, so the books are public. They use the lib
 make test
 ```
 
-This runs `gofmt`, `go vet`, the Go tests under the race detector, the web typecheck (`tsc --noEmit`), ESLint and the Vitest suite. `make check` runs only the static checks (`gofmt`, `go vet`, the typecheck, ESLint). ESLint enforces the boundaries this page describes: `fetch` only in `src/lib/api/client.ts`, page paths only from `src/lib/routes.ts`, and the React hooks rules. The web tests run in jsdom with Testing Library; test files sit next to the code as `*.test.ts` or `*.test.tsx`. `make test` installs dependencies first and does not need a production console build.
+This runs `gofmt`, `go vet`, the Go tests under the race detector, the web typecheck (`tsc --noEmit`), ESLint and the Vitest suite. `make check` runs only the static checks (`gofmt`, `go vet`, the typecheck, ESLint). ESLint enforces the boundaries this page describes: `fetch` only in `src/lib/api/client.ts`, page paths only from `src/lib/routes.ts`, and the React hooks rules. The web tests run in jsdom with Testing Library; test files sit next to the code as `*.test.ts` or `*.test.tsx`. `make test` installs dependencies first and does not need a production dashboard web UI build.
 
 ## Browser smoke tests
 
-`web/e2e/` holds a small Playwright suite that runs against the real production build. It signs in as a bootstrap admin, visits the console pages, creates a workspace through the UI and opens its portal home, then signs out; any page error, console error or CSP violation fails the test.
+`web/e2e/` holds a small Playwright suite that runs against the real production build. It signs in as a bootstrap admin, visits the admin dashboard pages, creates a workspace through the UI and opens its customer dashboard home, then signs out; any page error, console error or CSP violation fails the test.
 
 ```bash
 cd web && npx playwright install chromium   # once, into Playwright's own cache
 make e2e-web
 ```
 
-`make e2e-web` builds `bin/lewbox` (with the embedded console) and runs `npm --prefix web run test:e2e`, which starts its own server on a free loopback port with a fresh temporary database and stops it afterwards. Every run gets a new temporary directory and port, so two runs can happen side by side; it never reuses a server already listening. Nothing is installed by the target: run the `playwright install` line once per machine. Chromium is the only browser; there is no screenshot or trace unless a test fails (they land in `web/test-results/` and `web/playwright-report/`, both ignored). The suite is not part of `make test`, because it needs a browser.
+`make e2e-web` builds `bin/lewbox` (with the embedded dashboard web UI) and runs `npm --prefix web run test:e2e`, which starts its own server on a free loopback port with a fresh temporary database and stops it afterwards. Every run gets a new temporary directory and port, so two runs can happen side by side; it never reuses a server already listening. Nothing is installed by the target: run the `playwright install` line once per machine. Chromium is the only browser; there is no screenshot or trace unless a test fails (they land in `web/test-results/` and `web/playwright-report/`, both ignored). The suite is not part of `make test`, because it needs a browser.
 
 ## Update the component library
 

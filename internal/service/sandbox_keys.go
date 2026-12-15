@@ -239,7 +239,7 @@ func (s *Service) CreateSandboxKey(ctx context.Context, org string, req CreateSa
 // at `lewbox node add`, and a key needs a workspace with a plan; on a fresh
 // single-machine instance there is nothing to choose. So the first key create
 // with no workspace, in local mode only, makes a default workspace on an
-// unlimited plan in the only region. A remote orchestrator never has a local
+// unlimited plan in the only region. A remote dashboard never has a local
 // principal, so it keeps the existing "choose a workspace" error.
 func (s *Service) localSandboxKeySetup(ctx context.Context, ref string) (string, *SandboxKeySetup, error) {
 	p, err := requirePrincipal(ctx)

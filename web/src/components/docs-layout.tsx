@@ -111,7 +111,17 @@ export function DocsLayout({ book = 'consumer' }: { book?: api.DocsBook }) {
           <NavbarItem href={books[other].prefix}>{books[other].title}</NavbarItem>
         )}
         {signedIn ? (
-          <NavbarItem href={homeFor(user)}>{user?.instance_admin ? 'Console' : 'Dashboard'}</NavbarItem>
+          <NavbarItem href={homeFor(user)}>
+            {user?.instance_admin ? (
+              // The full name does not fit the header on a phone.
+              <>
+                <span className="max-sm:hidden">Admin dashboard</span>
+                <span className="sm:hidden">Admin</span>
+              </>
+            ) : (
+              'Dashboard'
+            )}
+          </NavbarItem>
         ) : (
           <NavbarItem href={routes.login()}>Sign in</NavbarItem>
         )}
@@ -124,7 +134,7 @@ export function DocsLayout({ book = 'consumer' }: { book?: api.DocsBook }) {
       logo={
         <div className="flex items-center gap-3">
           <BrandLogo href={prefix} />
-          <Text className="text-sm font-medium text-zinc-500 dark:text-zinc-400">{title}</Text>
+          <Text className="max-sm:hidden text-sm font-medium text-zinc-500 dark:text-zinc-400">{title}</Text>
         </div>
       }
       navbar={navbar}

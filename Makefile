@@ -1,6 +1,6 @@
 # Lewbox: build, test and run from one entry point.
 #
-#   make            build the web console and bin/lewbox
+#   make            build the dashboard UI and bin/lewbox
 #   make help       list every target
 
 SHELL := /bin/bash
@@ -21,12 +21,12 @@ help: ## List the targets and what they do.
 web/node_modules/.package-lock.json: web/package.json web/package-lock.json
 	npm --prefix web ci
 
-deps: web/node_modules/.package-lock.json ## Install the web console's dependencies.
+deps: web/node_modules/.package-lock.json ## Install the dashboard UI's dependencies.
 
-web: deps ## Build the web console into web/dist.
+web: deps ## Build the dashboard UI into web/dist.
 	npm --prefix web run build
 
-build: web ## Build bin/lewbox with the web console embedded (default).
+build: web ## Build bin/lewbox with the dashboard UI embedded (default).
 	@mkdir -p $(dir $(BIN))
 	go build -trimpath -ldflags "-X main.version=$(VERSION)" -o $(BIN) ./cmd/lewbox
 
@@ -57,13 +57,13 @@ fmt: ## Format every Go file.
 docker: ## Build the runtime image lewbox:local through Docker Compose.
 	LEWBOX_VERSION=$(VERSION) LEWBOX_ADMIN_PASSWORD=unused docker compose build lewbox
 
-docker-test: ## Build the image's test stages: Go checks and web console tests.
+docker-test: ## Build the image's test stages: Go checks and dashboard UI tests.
 	LEWBOX_ADMIN_PASSWORD=unused docker compose --profile test build test web-test
 
-up: ## Start the orchestrator with Docker Compose (keeps the data volume).
+up: ## Start the dashboard with Docker Compose (keeps the data volume).
 	docker compose up -d --build
 
-down: ## Stop the orchestrator, keeping its data volume.
+down: ## Stop the dashboard, keeping its data volume.
 	docker compose down
 
 e2e: ## Build lewbox:local and smoke-test the container.
@@ -99,10 +99,10 @@ release: web ## Build the release assets (binaries, install.sh, release.json, ch
 	grep -qF ': "$${LEWBOX_VERSION:=$(VERSION:v%=%)}"' release/install.sh || { echo "release: could not stamp install.sh"; exit 1; }
 	cd release && sha256sum lewbox_linux_* install.sh > checksums.txt && cat release.json checksums.txt
 
-clean: ## Remove bin/ and built web console files, keeping web/dist/.gitkeep.
+clean: ## Remove bin/ and built dashboard UI files, keeping web/dist/.gitkeep.
 	rm -rf bin release
 	@mkdir -p web/dist
 	find web/dist -mindepth 1 ! -name .gitkeep -delete
 
-distclean: clean ## Remove bin/, the built console and web/node_modules.
+distclean: clean ## Remove bin/, the built dashboard UI and web/node_modules.
 	rm -rf web/node_modules

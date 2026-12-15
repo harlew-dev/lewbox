@@ -1,13 +1,13 @@
 ---
 title: HTTP API
-description: The orchestrator's /v0 API — authentication, every route, and the objects it returns.
+description: The dashboard's /v0 API — authentication, every route, and the objects it returns.
 order: 4
 section: Reference
 ---
 
 Everything the CLI does goes through this API. The CLI's `--json` output is exactly these response bodies.
 
-- Base URL: your orchestrator, for example `https://lewbox.example.com/v0`.
+- Base URL: your dashboard, for example `https://lewbox.example.com/v0`.
 - JSON in and out. Unknown fields in a request body are rejected.
 - Errors: `{"error":{"code","message","details"}}`, with the codes in [Output and errors](output-and-errors.md#errors). A bad field value is `422` with `details.field`; `400` means the request couldn't be read at all; a dependency that is down is `503` with `Retry-After`.
 - Every response carries `X-Request-ID`; a `500` repeats it in `details.request_id`. An unknown path is JSON `404`, and a known path with the wrong method is `405` with `Allow`.
@@ -230,7 +230,7 @@ Instance admins only. A storage profile is a saved S3-compatible bucket and acce
 | `POST /v0/clusters/{cluster}/upgrade` | admin | `{version, batch, pause_after, hold, allow_downtime}` → `201` the rollout. `version` defaults to the AerolVM release this Lewbox release was tested with. `latest` is refused with `422`; a version jump below the release's `upgrade_from_min`, or one older than a node, is refused with `422`; an unreadable release is `503`. With one or two Raft voters AerolVM refuses unless `allow_downtime` is true → `409` with its reason |
 | `GET /v0/clusters/{cluster}/upgrade/plan?version=&batch=&pause_after=` | admin | What an upgrade would do, and nothing else: `{cluster, cluster_id, target_version, tested, source, allowed, refusals, warnings, needs_allow_downtime, skew: {upgrade_from_min, below}, one_way_migrations, rollback_after_finalize, batch, batch_size, pause_after, nodes: [{node, role, version, target_version, alive, voter, leader, order, batch, action}], metadata}`. `action` is `upgrade`, `skip_target` or `skip_down`. The plan is refused (`allowed: false`) rather than hidden when the jump is not allowed; an unreadable release is `503` |
 | `POST /v0/clusters/{cluster}/upgrade/stop` \| `resume` \| `rollback` \| `finalize` | admin | No body → `200` the rollout after the command. A command the current phase refuses → `409` |
-| `GET /v0/overview` | admin | `{customers, sandboxes, capacity, clusters, running, top_customers}` for the console home |
+| `GET /v0/overview` | admin | `{customers, sandboxes, capacity, clusters, running, top_customers}` for the admin dashboard home |
 | `POST /v0/clusters/{cluster}/join-tokens` | admin | `{role, ttl}` → `201` JoinToken |
 | `GET /v0/clusters/resolve?cluster=REF` | admin | The Cluster for a slug, ID, or any of its nodes' names. Accepts `cluster/x` and `node/x` |
 
@@ -346,7 +346,7 @@ The organization is in the path. Only instance admins change them; members may l
 
 ### Docs
 
-Public and static: no token and no cookie. There are two books: the customer book at `/v0/docs`, rendered in the console at `/docs/...`, and the platform book at `/v0/platform`, rendered at `/platform/...`.
+Public and static: no token and no cookie. There are two books: the customer book at `/v0/docs`, rendered in the dashboard at `/docs/...`, and the platform book at `/v0/platform`, rendered at `/platform/...`.
 
 | Route | Who | |
 |---|---|---|
@@ -355,7 +355,7 @@ Public and static: no token and no cookie. There are two books: the customer boo
 | `GET /v0/platform` | anyone | The platform book's nav from `docs/platform/README.md`, same shape |
 | `GET /v0/platform/{path}` | anyone | One platform page, same shape. An unknown page gets `404` |
 
-The API lives only under `/v0`. `GET /` (and any other page route) serves the web console, a single-page app that loads these docs itself.
+The API lives only under `/v0`. `GET /` (and any other page route) serves the dashboard's web UI, a single-page app that loads these docs itself.
 
 ## Objects
 

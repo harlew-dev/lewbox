@@ -17,10 +17,10 @@ lewbox install --public-host 10.0.0.6
 lewbox node add node-2 --cluster eu-west
 ```
 
-The orchestrator must be reachable from this machine, so it can't be listening on `127.0.0.1` only ([Run the orchestrator](../setup/run-the-orchestrator.md#start-it)). Install it the **same way** as the cluster's other nodes: the same mode and runtime. A cluster started in local mode or with `--public-host 127.0.0.1` can't take other nodes. `--cluster` takes the cluster's slug, or the name of any node already in it, so `--cluster node-1` works too.
+The dashboard must be reachable from this machine, so it can't be listening on `127.0.0.1` only ([Run the dashboard](../setup/run-the-dashboard.md#start-it)). Install it the **same way** as the cluster's other nodes: the same mode and runtime. A cluster started in local mode or with `--public-host 127.0.0.1` can't take other nodes. `--cluster` takes the cluster's slug, or the name of any node already in it, so `--cluster node-1` works too.
 
 ```text
-  ✓ join token from the orchestrator (single use, expires in 15m)
+  ✓ join token from the dashboard (single use, expires in 15m)
   ✓ reached 10.0.0.5:7003
 Joining cluster "eu-west"
   → sudo bash …/install.sh join https://10.0.0.5:7003 --token ****** --ca-cert-hash sha256:0d1d8c… --node-id node-2 --role mixed
@@ -32,7 +32,7 @@ Lewbox settings
   ✓ node "node-2" joined cluster "eu-west"
 ```
 
-Lewbox asks the orchestrator for a single-use join token that lasts 15 minutes. It checks that this machine can reach the cluster on port 7003, and then runs AerolVM's join. The new node installs the same AerolVM version as the cluster, gets Lewbox's settings, and shows up in `lewbox node list` once the cluster reports it alive. A join usually takes 10–20 seconds.
+Lewbox asks the dashboard for a single-use join token that lasts 15 minutes. It checks that this machine can reach the cluster on port 7003, and then runs AerolVM's join. The new node installs the same AerolVM version as the cluster, gets Lewbox's settings, and shows up in `lewbox node list` once the cluster reports it alive. A join usually takes 10–20 seconds.
 
 Running it again on a node that's already a member does nothing and exits successfully.
 
@@ -67,7 +67,7 @@ To join a machine yourself with AerolVM's installer, print a ready-made command:
 lewbox cluster join-command eu-west
 ```
 
-It prints a line that downloads the cluster's AerolVM version, checks it against the release's checksums, and joins with a 15-minute single-use token. After it runs, apply [Lewbox's settings](../reference/what-lewbox-changes.md#lewboxs-settings) on that machine yourself, or that node answers `401` to the orchestrator.
+It prints a line that downloads the cluster's AerolVM version, checks it against the release's checksums, and joins with a 15-minute single-use token. After it runs, apply [Lewbox's settings](../reference/what-lewbox-changes.md#lewboxs-settings) on that machine yourself, or that node answers `401` to the dashboard.
 
 ## Next
 

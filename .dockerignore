@@ -1,7 +1,7 @@
 .git
 .gitignore
 **/node_modules
-# Vite writes the console here; the Dockerfile copies it from the web stage.
+# Vite writes the dashboard UI here; the Dockerfile copies it from the web stage.
 web/dist
 # Playwright writes its report and traces here when the browser tests run.
 web/playwright-report

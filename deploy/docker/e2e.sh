@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# End-to-end smoke test of the Lewbox orchestrator image, against the real
-# container: API, web console, docs, cookie sessions, CSRF, rate limiting and
+# End-to-end smoke test of the Lewbox dashboard image, against the real
+# container: API, web UI, docs, cookie sessions, CSRF, rate limiting and
 # the unprivileged user.
 #
 #   deploy/docker/e2e.sh                # build lewbox:local, then test it
@@ -102,8 +102,8 @@ done
 [ "$ready" = 1 ] || fail "the container did not answer /v0/health within 30s"
 pass "healthy on $BASE"
 
-# --- web console and docs ---------------------------------------------------
-step "the web console is served"
+# --- dashboard UI and docs --------------------------------------------------
+step "the dashboard UI is served"
 req GET /
 expect 200 "GET / returns 200"
 grep -q '<div id="root">' "$BODY" || fail "GET / is missing <div id=\"root\">"

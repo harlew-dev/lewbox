@@ -3,7 +3,7 @@
 <p>Lewbox is free, open-source (MIT) software that turns your Linux servers into a sandbox cloud: each sandbox is a Firecracker microVM or a Docker container.</p>
 
 <p align="center">
-  <img src="docs/screenshot.png" alt="The Lewbox operator dashboard in dark mode">
+  <img src="docs/screenshot.png" alt="The Lewbox admin dashboard in dark mode">
 </p>
 
 ### Installation
@@ -23,7 +23,7 @@ Visit the [lewbox.com](https://lewbox.com) site for hosted documentation.
 - **[Platform documentation](docs/platform/README.md)** is for operators: setup, clusters, accounts and plans, operations, and the [CLI](docs/platform/reference/cli.md) and [HTTP API](docs/platform/reference/http-api.md) reference.
 - **[Customer documentation](docs/consumer/README.md)** is for workspace members: sandbox API keys, the AerolVM and E2B SDKs, usage and limits, and the management API.
 
-Both books are built into the binary. The console serves them at `/platform` and `/docs`.
+Both books are built into the binary. The dashboard serves them at `/platform` and `/docs`.
 
 ### Contributing
 

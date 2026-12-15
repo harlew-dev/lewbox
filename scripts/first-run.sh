@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Runs the operator quickstart exactly as written, on this machine, and times
-# it: install the CLI, start the orchestrator, install AerolVM, register the
+# it: install the CLI, start the dashboard, install AerolVM, register the
 # node, create a key and run the first sandbox.
 #
 #   scripts/first-run.sh                 # Docker, into ./first-run.json

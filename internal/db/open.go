@@ -32,7 +32,7 @@ func Open(ctx context.Context, path string) (*sql.DB, error) {
 		return nil, fmt.Errorf("create database directory: %w", err)
 	}
 
-	// WAL plus a busy timeout lets the CLI and a running orchestrator use
+	// WAL plus a busy timeout lets the CLI and a running dashboard use
 	// the same file at once.
 	q := url.Values{}
 	q.Add("_pragma", "journal_mode(WAL)")

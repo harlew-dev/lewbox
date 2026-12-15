@@ -45,9 +45,9 @@ sb.destroy()
 - `exec` runs a command in the sandbox and returns its output and exit status.
 - `destroy` deletes the sandbox.
 
-Every sandbox you create this way appears under **Sandboxes** in the portal, where you can also stop or delete it.
+Every sandbox you create this way appears under **Sandboxes** in the dashboard, where you can also stop or delete it.
 
 ## Also see
 
 - [E2B SDK](e2b.md): the same region through an E2B-compatible endpoint.
-- [Sandboxes and snapshots](sandboxes-and-snapshots.md): the portal view of what you run.
+- [Sandboxes and snapshots](sandboxes-and-snapshots.md): the dashboard view of what you run.

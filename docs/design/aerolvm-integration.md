@@ -122,7 +122,7 @@ Lewbox settings
 
    Then `systemctl daemon-reload`, `systemctl restart sandboxd`, and wait for `/health`. **Verified:** identity must be on *every* node; a node without it answers 401 to every token, including ones minted elsewhere in the cluster. The same step writes `/etc/sandboxd/lewbox-create-policy.yaml` (`version: 1`, `runtimes: [<cluster runtime>]`) **before** the env file that names it through `SB_CREATE_POLICY_FILE`, because a missing or invalid file refuses every create with `create_policy_invalid`. The node reports the policy runtime it applied, and the cluster's `create policy` check fails on a node that is behind or on a live sandbox of another runtime (AerolVM has no API to read a node's policy).
 3. **Get an admin token.** Read the PAT from `/etc/sandboxd/sandboxd.env` (`SB_PAT_TOKEN`) with sudo, never from the installer's output. Use it over `127.0.0.1:21212` to mint an admin `avm_` token (`--role admin --team '*' --expires-in 36500d`). After that, Lewbox only uses that token (MVP §4 trust boundaries). **Verified:** right after a start, `/health` answers before raft has a leader, and token writes return 503 for 1–3 seconds; Lewbox retries them. With `--pat-scope host` the PAT is refused from any address but loopback (401).
-4. **Register the cluster.** Call `POST /v0/clusters` with the slug, the token, the runtime and the endpoint: `https://<domain>`, `http://<public-host>:21212`, or `http://127.0.0.1:21212`. That runs the normal validation (MVP §7.1). The token goes to the orchestrator once, and is stored there encrypted with the keyring (`keyring.key` next to the database).
+4. **Register the cluster.** Call `POST /v0/clusters` with the slug, the token, the runtime and the endpoint: `https://<domain>`, `http://<public-host>:21212`, or `http://127.0.0.1:21212`. That runs the normal validation (MVP §7.1). The token goes to the dashboard once, and is stored there encrypted with the keyring (`keyring.key` next to the database).
 5. Later (planned): print the `cluster setup` snippet for the audit export.
 
 ### 3.2 Join an existing cluster
@@ -131,7 +131,7 @@ Lewbox settings
 $ lewbox node add eu-west-2 --cluster eu-west-1
   ✓ eu-west-1 is in cluster "eu-west" (docker, v0.7.0, 1 node)
   ✓ runtime docker matches this install
-  ✓ join token from the orchestrator (single use, expires in 15m)
+  ✓ join token from the dashboard (single use, expires in 15m)
   ✓ reached 10.0.0.7:7000-7003
   → sudo bash install.sh join https://10.0.0.7:21212 --token ****** \
       --ca-cert-hash sha256:4f1c… --node-id eu-west-2
@@ -144,12 +144,12 @@ Lewbox settings
 
 1. **Find the cluster.** `--cluster` is either a cluster slug, or the name of any node already in a cluster. That node's cluster is used. `not_found` if neither matches. (README open question 2 covers a name that matches both.)
 2. **Check it fits.** The cluster's runtime must match this install's `--runtime`; a Firecracker cluster needs `/dev/kvm` here. A local-mode install can't join. A failure here is `precondition_failed`, and nothing has changed yet.
-3. **Get a join token.** `POST /v0/clusters/{cluster}/join-tokens {role, ttl: "15m", reusable: false}`. The orchestrator calls AerolVM's `POST /v1/cluster/join-tokens` with the cluster's admin token, and returns the join URL, token and CA hash. Lewbox stores none of them. **Verified:** an `--role admin --team '*'` token can mint join tokens from outside the cluster. A `mixed` node needs a `server` token, so Lewbox asks AerolVM for that and passes `--role mixed` to the join. This step is why `node add` needs an organization `owner` or `admin`: a join token lets a machine into the fleet. `--role worker|ingress|server|mixed` is passed through (default: `mixed`).
+3. **Get a join token.** `POST /v0/clusters/{cluster}/join-tokens {role, ttl: "15m", reusable: false}`. The dashboard calls AerolVM's `POST /v1/cluster/join-tokens` with the cluster's admin token, and returns the join URL, token and CA hash. Lewbox stores none of them. **Verified:** an `--role admin --team '*'` token can mint join tokens from outside the cluster. A `mixed` node needs a `server` token, so Lewbox asks AerolVM for that and passes `--role mixed` to the join. This step is why `node add` needs an organization `owner` or `admin`: a join token lets a machine into the fleet. `--role worker|ingress|server|mixed` is passed through (default: `mixed`).
 4. **Check the network.** This machine must reach the join URL (port 7003). The cluster's peers must reach it back on 7000–7002: AerolVM's own preflight dials back and refuses the join otherwise (a private full mesh is needed; REVIEW §3).
 5. **Join.** `sudo bash install.sh join <url> --token <token> --ca-cert-hash <hash> --node-id <name>`. The installer asks the cluster which version to install, and installs that, even if it differs from the version `lewbox install` put here.
 6. **Wait** until the node is in `GET /v1/cluster/members` and healthy.
 7. **Lewbox settings**, the same as §3.1 step 2. These are set on each node, not once for the whole cluster.
-8. **Register.** Lewbox gets its node list from each cluster's members. `node add` asks the orchestrator to sync that cluster now, and prints the new node. No admin token is minted: the cluster already has one.
+8. **Register.** Lewbox gets its node list from each cluster's members. `node add` asks the dashboard to sync that cluster now, and prints the new node. No admin token is minted: the cluster already has one.
 
 **Joining a machine that doesn't use the Lewbox CLI.** `lewbox cluster join-command eu-west` prints the line for it. The line downloads the installer of the cluster's own version, checks it against that release's `checksums.txt`, and only then runs it with sudo; every value in it is shell-quoted, and a version that isn't a plain release tag produces no line at all. You then have to apply the Lewbox settings to that node yourself (`/etc/sandboxd/lewbox.env` and the drop-in from §3.1), or that node answers 401 to Lewbox's token.
 
@@ -172,7 +172,7 @@ lewbox update --aerolvm --aerolvm-version v0.7.3   # an AerolVM version other th
 1. Look up the release (`--version`, or latest) from the same place as the install script.
 2. Download the archive for this OS and architecture, and check it against `checksums.txt`.
 3. Replace the binary where it is now, atomically (write next to it, then rename). If that folder isn't writable by you, stop and print the `sudo` command rather than running it.
-4. If the orchestrator runs here as a `lewbox-orchestrator` service (`orchestrator enable`), restart it. Migrations run on start.
+4. If the dashboard runs here as a `lewbox-dashboard` service (`dashboard enable`), restart it. Migrations run on start.
 
 Inside the Docker image, `update` refuses and tells you to pull a new image tag.
 
@@ -188,9 +188,9 @@ After replacing itself, the CLI **runs the new binary** for this part. That way 
 
 ### 4.3 A whole cluster: `lewbox cluster upgrade`
 
-**Built.** This is run from anywhere, not on a node. The orchestrator starts AerolVM's own rolling upgrade, which is what `aerolvm upgrade plan|apply|status|stop|resume|rollback|finalize` drives, using the cluster's admin token. The routes are `GET/POST /v1/cluster/upgrade` plus `…/stop`, `…/resume`, `…/finalize` and `…/rollback`; `GET` answers 404 `this cluster never had a rollout` before the first one. `--batch`, `--pause-after` and `--hold` are passed through. `cluster upgrade status` follows it, and `stop`, `resume`, `rollback` and `finalize` drive the rest.
+**Built.** This is run from anywhere, not on a node. The dashboard starts AerolVM's own rolling upgrade, which is what `aerolvm upgrade plan|apply|status|stop|resume|rollback|finalize` drives, using the cluster's admin token. The routes are `GET/POST /v1/cluster/upgrade` plus `…/stop`, `…/resume`, `…/finalize` and `…/rollback`; `GET` answers 404 `this cluster never had a rollout` before the first one. `--batch`, `--pause-after` and `--hold` are passed through. `cluster upgrade status` follows it, and `stop`, `resume`, `rollback` and `finalize` drive the rest.
 
-AerolVM has no server-side planning route in v0.7.0: `aerolvm upgrade plan` computes its output in the CLI from `GET /v1/cluster/members` and the target's `release.json`. Lewbox does the same in `PlanClusterUpgrade`, and exposes it as `GET /v0/clusters/{cluster}/upgrade/plan` so the console and `--check` show the same plan. The plan's node order, tiers, worker batches, skew, one-way migrations and warnings follow the v0.7.0 CLI's rules. `upgrade_from_min` and a downgrade are refusals; a release without a readable `release.json` is a refusal too, so nothing starts from a plan Lewbox could not check.
+AerolVM has no server-side planning route in v0.7.0: `aerolvm upgrade plan` computes its output in the CLI from `GET /v1/cluster/members` and the target's `release.json`. Lewbox does the same in `PlanClusterUpgrade`, and exposes it as `GET /v0/clusters/{cluster}/upgrade/plan` so the admin dashboard and `--check` show the same plan. The plan's node order, tiers, worker batches, skew, one-way migrations and warnings follow the v0.7.0 CLI's rules. `upgrade_from_min` and a downgrade are refusals; a release without a readable `release.json` is a refusal too, so nothing starts from a plan Lewbox could not check.
 
 **Checksums (verified 2026-11-27 in v0.7.0's source).** The API path does **not** read `checksums.txt`: `POST /v1/cluster/upgrade` takes `files: {name → sha256}` from the caller. Every node checks the bytes it downloads or copies against that hash before installing them (`nodeupgrade.FileStore.Put`, `Materialize`), and an uploaded file is also checked against its `{sha256}` path. The trust anchor for *which* hashes are right is the caller: the `aerolvm` CLI downloads `checksums.txt`, picks the files and sends them. Lewbox therefore does the CLI's part before every start and plan: it fetches `checksums.txt` and `release.json` from the release URL over HTTPS, checks `release.json` against its line, and pins `checksums.txt` for `PinnedVersion` (so a mirror cannot substitute its own hashes). It fails closed on anything missing or malformed. `sbom.cdx.json` and the SLSA provenance are not verified yet.
 

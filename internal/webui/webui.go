@@ -35,7 +35,7 @@ const notBuiltPage = `<!doctype html>
 <html lang="en">
 <head><meta charset="utf-8"><title>Lewbox</title></head>
 <body>
-<h1>The web console isn't built</h1>
+<h1>The dashboard isn't built</h1>
 <p>Run <code>npm --prefix web ci &amp;&amp; npm --prefix web run build</code>, then restart <code>lewbox serve</code>.</p>
 <p>The API and the CLI still work.</p>
 </body>

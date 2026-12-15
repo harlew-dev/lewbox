@@ -20,20 +20,20 @@ curl -fsSL https://raw.githubusercontent.com/harlew-dev/lewbox/main/install.sh |
 
 It downloads the latest release, checks it against the release's checksums and installs `lewbox` into `~/.local/bin`. If that folder isn't on your `PATH`, it adds it to `~/.profile` and `~/.bashrc` and prints the line to run in this shell. Run that line, or open a new terminal, before the next step. See [Install the CLI](../setup/install-the-cli.md) for a pinned version and the manual download.
 
-The release includes the web console, which this machine needs because it runs the orchestrator. Install it the same way on every node. `go install` also works on nodes, but only with Go 1.21 or later, which Ubuntu 22.04's `golang-go` isn't (see [Install the CLI](../setup/install-the-cli.md#with-go)).
+The release includes the dashboard's web UI, which this machine needs because it runs the dashboard. Install it the same way on every node. `go install` also works on nodes, but only with Go 1.21 or later, which Ubuntu 22.04's `golang-go` isn't (see [Install the CLI](../setup/install-the-cli.md#with-go)).
 
-## 2. Start the orchestrator
+## 2. Start the dashboard
 
-The orchestrator is the Lewbox server. Start it in its own terminal and leave it running:
+The dashboard is the process `lewbox serve` runs. Start it in its own terminal and leave it running:
 
 <!-- first-run: serve -->
 ```bash
 lewbox serve
 ```
 
-It listens on `127.0.0.1:8080` by default, so only this machine reaches it. On this machine the CLI talks to its data directly, so you don't need to sign in. [Run the orchestrator](../setup/run-the-orchestrator.md) covers the port, where its data lives, the first admin and the background checks.
+It listens on `127.0.0.1:8080` by default, so only this machine reaches it. On this machine the CLI talks to its data directly, so you don't need to sign in. [Run the dashboard](../setup/run-the-dashboard.md) covers the port, where its data lives, the first admin and the background checks.
 
-In a browser, open [http://localhost:8080/](http://localhost:8080/) for the web console; see [Use the web console](web-console.md).
+In a browser, open [http://localhost:8080/](http://localhost:8080/) for the dashboard's web UI; see [Use the dashboard](use-the-dashboard.md).
 
 Prefer Docker? See [Run with Docker](../setup/run-with-docker.md).
 
@@ -87,7 +87,7 @@ Get a key:
 lewbox key create first-sandbox --expires-in 1h
 ```
 
-On a fresh local instance this is also the first workspace: Lewbox creates a workspace named `default` on a plan named `default` in your only region (the plan is unlimited when Lewbox creates it) and says so. Against a remote orchestrator, create a workspace and give it a plan first; see [Customers, plans and limits](../accounts/customers-and-plans.md).
+On a fresh local instance this is also the first workspace: Lewbox creates a workspace named `default` on a plan named `default` in your only region (the plan is unlimited when Lewbox creates it) and says so. Against a remote dashboard, create a workspace and give it a plan first; see [Customers, plans and limits](../accounts/customers-and-plans.md).
 
 It prints the key once, with the variables a sandbox client needs:
 
@@ -194,9 +194,9 @@ A Firecracker cluster serves `/e2b` too, but the E2B SDK cannot ask for Firecrac
 
 ## Next
 
-- **[Concepts](concepts.md)**: the orchestrator, clusters, nodes, and local vs remote mode.
+- **[Concepts](concepts.md)**: the dashboard, clusters, nodes, and local vs remote mode.
 - **[Try it with Docker](try-with-docker.md)**: a three-machine cluster on your laptop, no spare servers needed.
 - **[Start a cluster](../clusters/start-a-cluster.md)**: real machines, reachable by others, that can grow.
 - **[Add nodes](../clusters/add-nodes.md)**: join more machines with one command each.
-- **[Sign in from anywhere](../accounts/sign-in.md)**: run the CLI against a remote orchestrator.
+- **[Sign in from anywhere](../accounts/sign-in.md)**: run the CLI against a remote dashboard.
 - **[CLI reference](../reference/cli.md)**: every command and flag.

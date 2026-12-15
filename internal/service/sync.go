@@ -25,7 +25,7 @@ const (
 )
 
 // Sync mirrors every cluster's sandboxes, meters usage and pushes limits. It
-// is the orchestrator's background pass, so it runs as the local principal
+// is the dashboard's background pass, so it runs as the local principal
 // when the caller has none.
 func (s *Service) Sync(ctx context.Context) error {
 	if _, ok := PrincipalFrom(ctx); ok {

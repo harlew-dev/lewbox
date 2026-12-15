@@ -8,7 +8,7 @@ section: Operations
 Start here:
 
 ```bash
-lewbox status                   # which orchestrator, healthy, signed in
+lewbox status                   # which dashboard, healthy, signed in
 lewbox cluster check <slug>     # every check, and how to fix each failure
 sudo journalctl -u sandboxd -e  # AerolVM's own log, on a node
 ```
@@ -17,7 +17,7 @@ Every error Lewbox prints says what failed. Add `--json` to get the machine-read
 
 ## Signing in
 
-**`sign in first: lewbox login`**: you're in remote mode without a session. Run `lewbox login <url>`, or `lewbox context use local` on the orchestrator's own machine.
+**`sign in first: lewbox login`**: you're in remote mode without a session. Run `lewbox login <url>`, or `lewbox context use local` on the dashboard's own machine.
 
 **`session expired or invalid`**: the session ran out (30 days), was ended by a password change, or the account was disabled. Sign in again.
 
@@ -58,13 +58,13 @@ If `which` still finds nothing, check that the binary exists with `ls -l ~/.loca
 **`admin_token` fails with 401**: one of two causes.
 
 - Identity mode is off on at least one node. Every node needs `SB_IDENTITY_ENABLED=true` ([Register an existing cluster](../clusters/register-an-existing-cluster.md#1-prepare-the-cluster)).
-- Identity mode is on everywhere, so the stored admin token was revoked or lost. Run `lewbox cluster repair` on a node of the cluster. It mints a new `lewbox-<slug>` token with that node's operator token, gives it to the orchestrator, and checks the cluster again. Sandbox keys keep working. For a cluster registered by URL, mint an admin token for team `*` yourself and run `printf '%s' "$TOKEN" | lewbox cluster set <slug> --admin-token-stdin`.
+- Identity mode is on everywhere, so the stored admin token was revoked or lost. Run `lewbox cluster repair` on a node of the cluster. It mints a new `lewbox-<slug>` token with that node's operator token, gives it to the dashboard, and checks the cluster again. Sandbox keys keep working. For a cluster registered by URL, mint an admin token for team `*` yourself and run `printf '%s' "$TOKEN" | lewbox cluster set <slug> --admin-token-stdin`.
 
 **`node settings` fails with `block_private_egress is on; this node applied none`**: the cluster was registered before Lewbox [blocked private networks](../clusters/advanced-settings.md#private-networks) by default. Run `lewbox node configure` on each node it names.
 
 **`private_egress` fails**: a member runs AerolVM older than v0.7.0, which doesn't enforce the private-network block. [Update AerolVM](update.md) on the members it names.
 
-**`unreachable`**: the orchestrator can't reach the admin URL. Check `sandboxd` on that node, the URL, and the firewall between them.
+**`unreachable`**: the dashboard can't reach the admin URL. Check `sandboxd` on that node, the URL, and the firewall between them.
 
 **`token_ttl` fails**: set `SB_TOKEN_MAX_TTL=876000h` on every node, or keys you create will expire.
 
@@ -80,7 +80,7 @@ If `which` still finds nothing, check that the binary exists with `ls -l ~/.loca
 
 ## Removing
 
-**`node "x" serves cluster "y"'s admin URL`**: the orchestrator reaches the cluster through that node. Register the cluster through another node first, then remove it.
+**`node "x" serves cluster "y"'s admin URL`**: the dashboard reaches the cluster through that node. Register the cluster through another node first, then remove it.
 
 **`node "x" is the Raft leader of cluster "y" and no other voter is alive to take over`**: add a server node (or bring one back), then remove again. Lewbox hands leadership to another voter first; with nowhere to put it, it changes nothing.
 

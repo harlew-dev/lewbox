@@ -7,7 +7,7 @@ import (
 )
 
 // newClusterRepairCmd mints a fresh admin token on this node and gives it to
-// the orchestrator, for a cluster whose stored token stopped working (its
+// the dashboard, for a cluster whose stored token stopped working (its
 // checks fail admin_token with a 401). It does what node add did when it
 // registered the cluster: read the PAT, mint lewbox-<slug> over loopback
 // (revoking the earlier one of that name), and store it with the same checks
@@ -15,7 +15,7 @@ import (
 func newClusterRepairCmd(a *app) *cobra.Command {
 	return &cobra.Command{
 		Use:   "repair [slug]",
-		Short: "Give the orchestrator a fresh admin token for this node's cluster",
+		Short: "Give the dashboard a fresh admin token for this node's cluster",
 		Long: "Run on a node of the cluster when its admin_token check fails, for\n" +
 			"example with a 401. It mints a new admin token over loopback with this\n" +
 			"node's operator token, stores it in place of the old one, and checks\n" +
@@ -51,7 +51,7 @@ func newClusterRepairCmd(a *app) *cobra.Command {
 			if _, err := b.UpdateCluster(ctx, slug, service.UpdateClusterRequest{AdminToken: &token}); err != nil {
 				return err
 			}
-			a.say("  ✓ the orchestrator stored it and the cluster passed its checks")
+			a.say("  ✓ the dashboard stored it and the cluster passed its checks")
 			detail, err := b.CheckCluster(ctx, slug)
 			if err != nil {
 				return err

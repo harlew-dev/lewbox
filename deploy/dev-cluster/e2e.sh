@@ -79,7 +79,7 @@ if ! $REUSE; then
 	step "fresh dev cluster"
 	dev down >/dev/null 2>&1 || true
 	dev up
-	pass "orchestrator and nodes up"
+	pass "dashboard and nodes up"
 
 	step "the CLI refuses to run as root"
 	if compose exec -T node-1 lewbox install --dry-run >/dev/null 2>&1; then fail "root was allowed"; else pass "root refused"; fi
@@ -107,7 +107,7 @@ r=$(lb node-2 node list --cluster "$CLUSTER" --json)
 expect "node list from node-2" '[.data[].name] | sort == ["node-1","node-2"]' "$r"
 expect "both in $CLUSTER" "[.data[] | select(.cluster == \"$CLUSTER\")] | length == 2" "$r"
 
-step "the orchestrator API agrees (as the admin, from the host)"
+step "the dashboard API agrees (as the admin, from the host)"
 tok=$(curl -fsS -X POST "$API/v0/auth/login" -H 'Content-Type: application/json' \
 	-d "{\"email\":\"${LEWBOX_DEV_EMAIL:-admin@lewbox.dev}\",\"password\":\"${LEWBOX_DEV_PASSWORD:-dev-password-123}\"}" | jq -r .token)
 [[ $tok == lbs_* ]] && pass "login over HTTP" || fail "login over HTTP"
@@ -176,7 +176,7 @@ for n in node-1 node-2; do
 	compose exec -T "$n" grep -qx 'SB_EGRESS_OPERATOR_FILE=/etc/sandboxd/lewbox-egress.yaml' /etc/sandboxd/lewbox.env && pass "$n env names the egress file" || fail "$n egress env"
 	compose exec -T "$n" grep -q -- '- 192.168.0.0/16' /etc/sandboxd/lewbox-egress.yaml && pass "$n deny floor written" || fail "$n egress file"
 done
-# The orchestrator (172.30.0.10) stands in for a machine on the operator's LAN.
+# The dashboard (172.30.0.10) stands in for a machine on the operator's LAN.
 private_url="http://172.30.0.10:8080/v0/health"
 exec_in() {
 	curl -fsS -X POST -H "Authorization: Bearer $runner" -H 'Content-Type: application/json' \
@@ -419,7 +419,7 @@ done
 [[ $code == 201 ]] && pass "node-1 accepts writes after the removal" || fail "token write after the removal: HTTP $code"
 if lb node-1 node remove node-1 --yes >/dev/null 2>&1; then fail "removed the last node"; else pass "the last node can't be removed"; fi
 
-step "one machine (node-3): local-mode AerolVM v0.6.13 and an orchestrator, then update --aerolvm to $PINNED_AEROLVM_VERSION"
+step "one machine (node-3): local-mode AerolVM v0.6.13 and a dashboard, then update --aerolvm to $PINNED_AEROLVM_VERSION"
 # Started now, not with the others, so `dev.sh cluster` didn't join it to $CLUSTER.
 compose --profile three up -d --no-build node-3 >/dev/null 2>&1
 for i in $(seq 60); do compose exec -T node-3 systemctl is-system-running 2>/dev/null | grep -qE 'running|degraded' && break; sleep 1; done
@@ -433,7 +433,7 @@ v=$(compose exec -T node-3 curl -fsS http://127.0.0.1:21212/health | jq -r .vers
 [[ $v == v0.6.13 ]] && pass "AerolVM v0.6.13 on 127.0.0.1" || fail "health says $v"
 n3 "nohup $L serve --port 8080 >/tmp/serve.log 2>&1 &"
 for i in $(seq 20); do n3 'curl -fsS http://127.0.0.1:8080/v0/health' >/dev/null 2>&1 && break; sleep 1; done
-n3 'curl -fsS http://127.0.0.1:8080/v0/health' >/dev/null && pass "orchestrator on the same machine" || fail "lewbox serve on node-3"
+n3 'curl -fsS http://127.0.0.1:8080/v0/health' >/dev/null && pass "dashboard on the same machine" || fail "lewbox serve on node-3"
 c=$(n3 "$L node add --json")
 expect "one-node cluster registered" '.slug == "node-3" and .nodes == 1 and .version == "v0.6.13"' "$c"
 # A Lewbox "release" whose release.json moves AerolVM to the pin.

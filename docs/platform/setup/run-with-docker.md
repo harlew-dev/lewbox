@@ -1,11 +1,11 @@
 ---
 title: Run with Docker
-description: Run the orchestrator, web console and docs in one container, and keep their data in a volume.
+description: Run the dashboard, its web UI and docs in one container, and keep their data in a volume.
 order: 4
 section: Set up
 ---
 
-The `Dockerfile` in the repository builds the whole orchestrator: the API, the web console and this documentation in one binary. Docker Compose runs it with one command.
+The `Dockerfile` in the repository builds the whole dashboard: the API, its web UI and this documentation in one binary. Docker Compose runs it with one command.
 
 This page covers only the container. Trying Lewbox for the first time? The [Quickstart](../getting-started/quickstart.md) is shorter. For a service with TLS and backups, see [Run in production](run-in-production.md).
 
@@ -21,7 +21,7 @@ LEWBOX_ADMIN_PASSWORD='pick-a-long-password' docker compose up -d --build
 
 The password must be at least 12 characters. Lewbox creates the first instance admin (`admin@example.com` unless you set `LEWBOX_ADMIN_EMAIL`) only while there are no accounts, so changing these variables later does not reset anything.
 
-Open [http://localhost:8080](http://localhost:8080) and sign in. The same origin serves the API, the console, `/docs` and `/platform`.
+Open [http://localhost:8080](http://localhost:8080) and sign in. The same origin serves the API, the dashboard's web UI, `/docs` and `/platform`.
 
 | Variable | Default | |
 |---|---|---|
@@ -82,7 +82,7 @@ Run every check in the image, as a non-root user, with no host toolchain:
 make docker-test
 ```
 
-It builds the image's `test` and `web-test` stages: `gofmt`, `go vet`, the Go tests with the race detector, and the web console's typecheck and tests.
+It builds the image's `test` and `web-test` stages: `gofmt`, `go vet`, the Go tests with the race detector, and the dashboard's web UI typecheck and tests.
 
 Compose builds through the daemon's BuildKit, so you do **not** need the Docker `buildx` plugin.
 
@@ -101,4 +101,4 @@ Check that the new version is running with `docker compose exec lewbox lewbox ve
 
 - [Run in production](run-in-production.md): systemd, TLS in front, backups.
 - [Configuration](../reference/configuration.md): every variable and flag.
-- [Try it with Docker](../getting-started/try-with-docker.md): a real multi-node AerolVM cluster, not just the orchestrator.
+- [Try it with Docker](../getting-started/try-with-docker.md): a real multi-node AerolVM cluster, not just the dashboard.
