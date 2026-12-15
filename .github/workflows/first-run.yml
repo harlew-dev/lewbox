@@ -111,7 +111,8 @@ jobs:
 
       - name: Record that it was not measured
         if: steps.kvm.outputs.ok != 'yes'
-        run: echo "firecracker: not measured (no /dev/kvm on this runner)" >> "$GITHUB_STEP_SUMMARY"
+        run: |
+          echo "firecracker: not measured (no /dev/kvm on this runner)" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Run the quickstart on Firecracker
         if: steps.kvm.outputs.ok == 'yes'
