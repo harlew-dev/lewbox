@@ -1,150 +1,59 @@
-# Security, concurrency, leak and performance tests
+# Security tests
 
-Read this when a change adds a lock, a uniqueness or quota guarantee, a "same answer for everyone" promise, a secret-bearing field, a log line, a metric, a rate limit, an outbound call, or a query on a growing table. What to protect and how is owned by `security` and `ops`. This file is how you prove it.
+Read when a change adds a lock, quota, secret-bearing field or limit.
 
-## Race tests
+A lock, a permission check, a same-answer promise and a rate limit are all guesses until a test makes them fail. These tests are slow, repetitive and occasionally flaky by design: they fire the same operations at the same moment, or compare raw bytes, because that is the only way to see the bug they guard against.
 
-A lock, transaction or unique constraint that no test can break is a guess.
+## When to use
 
-```
-test "two owners demoting each other leave one owner":
-  repeat 5 times:
-    tenant = tenantWithOwners(a, b)
-    barrier = startTogether(2)
-    parallel:
-      barrier.wait(); send(PATCH member b → admin, as a)
-      barrier.wait(); send(PATCH member a → admin, as b)
-    assert countOwners(tenant) == 1
-```
+- A change adds a lock, a uniqueness or quota guarantee, or a "same answer for everyone" promise.
+- A new secret-bearing field, log line, event payload, export, alert or metric.
+- A new or changed rate limit, challenge level or CAPTCHA.
+- A token, code, key or emailed link that must be used once, expire, or stay out of URLs.
 
-- **Fire the conflicting operations at the same moment** (a barrier or start channel), on **separate connections**, and **repeat 5+ times**, because one run can pass by luck.
-- **Assert the invariant**, not a specific winner: exactly one sign-up wins, one owner remains, the quota ends exactly at its limit (two creates at 999 of 1,000 make one), a token works once.
-- **It MUST fail without the lock.** Comment out the lock (row lock, advisory lock, `SELECT … FOR UPDATE`, unique index) locally, run it, and see red. Record this in the test's comment: `// fails without the tenant row lock`. If it stays green, the test doesn't exercise the race.
-- **Deadlocks:** run opposing operations together (two co-owners deleting their accounts, delete racing a role change) and assert both finish within a timeout.
-- **One-connection pool:** run a flow with the pool capped at one connection. Code that checks out a second connection while holding the first hangs here instead of in production under load.
-- **Authority re-checked after waiting:** a write that waited on a lock must re-check permissions afterwards. Revoke the session, key or role while the write waits, and assert nothing was written.
-- Use the non-failing request helper in goroutines and collect statuses. Assert in the main test thread.
+What to protect and how is owned by `security/defaults` (`accounts/enumeration`, `accounts/tokens`, `security/authorisation`) and `production/observability`; this skill is how you prove it. Which parts of the test belong to an endpoint's coverage: `testing/api-tests`.
 
-## Enumeration: byte-for-byte comparisons
+## References
 
-Wherever the design promises the same answer (sign-up with a taken or free email, password reset for a known or unknown email, wrong admin key vs unknown route, a blocked or new address):
-
-```
-a = send(POST /api/auth/register, {email: takenEmail,  …})
-b = send(POST /api/auth/register, {email: freshEmail,  …})
-assert a.status == b.status
-assert a.body   == b.body                                  # bytes, not parsed-and-compared
-assert headersExcept(a, ["Date", "X-Request-ID", "Set-Cookie"]) == headersExcept(b, …)
-assert cookieNames(a) == cookieNames(b) and cookieAttributes(a) == cookieAttributes(b)
-assert tablesWritten(a) == tablesWritten(b)                 # same rows created (e.g. a pending sign-up for both)
-# only the inbox differs: one "confirm your email", one "you already have an account"
-```
-
-- Compare **raw bytes**. Comparing parsed JSON misses field order, whitespace and a trailing newline, all of which an attacker can diff.
-- Compare **side effects** too: a pending row created for one and not the other is observable later (e.g. through a resend endpoint's behaviour).
-- Hidden resources: an unknown path, a wrong key, a near-miss key, a missing pass and "feature off" all return **exactly** the generic 404, for GET and HEAD, with conditional and `Range` headers too.
-- Timing is part of the answer. Where a known account does expensive work (password hashing), the unknown path does equivalent work. Test that the code path runs (e.g. the hasher is called), not wall-clock time, which is flaky.
-
-## Nothing secret in the logs (and anywhere else)
-
-```
-capture = captureAllLogLines()
-secrets = [password, resetToken, mfaCode, sessionCookie, csrfToken, apiKey, adminKey,
-           email (when sent in a query string), reason text of an admin action]
-drive every flow that carries one of them (sign-in, reset page, invitation page,
-      API key calls, admin calls, a search with an email in ?q=)
-for line in capture: for s in secrets: assert s not in line
-assert every request produced exactly one access line with its route pattern (not the raw path)
-```
-
-Extend the same idea to every place data leaves the request:
-
-| Sink | Test |
+| File | Read when |
 | --- | --- |
-| Logs | the capture above, plus panics: the panic value, headers or URL in a panic are redacted, and a 500 body has no stack or exception text |
-| Event payloads | no token, code, password or raw key. Tokens appear in no event at all |
-| Error reports | scrubbed before storage: known secret shapes (keys, tokens, emails, credentials in lower-case or digit-only form, credentials cut off at an input boundary) replaced whole |
-| Data exports | walk the JSON for secret-named keys, and search the text for the real secret values and **other users'** data |
-| Alerts and webhooks | signal names and numbers only: no address, IP, name, link or key |
-| Config summaries | no secret, digest or unlisted field |
-| Slow-query logs | normalised statements, no parameter values |
+| [security-tests/security-tests.md](security-tests/security-tests.md) | Writing any of the tests below: full patterns, the sink table, the limiter keying rules |
 
-Seed the flows with **real-looking distinct values**, so a substring match finds a leak instead of colliding with something harmless.
+## 1. Race tests
 
-## Metrics cardinality
+- **Race tests MUST fail without the lock.** Fire the conflicting operations at the same time (two owners demoting each other, two final creates at quota − 1, block racing sign-up), repeat 5+ times, and assert the invariant: exactly one wins, one owner remains, the quota is exact. Comment out the lock once locally and confirm it goes red. Add a one-connection-pool test for code that might nest pool checkouts (deadlock).
+- The full pattern (barrier, separate connections, deadlock checks, the authority recheck after waiting) is in [security-tests/security-tests.md#race-tests](security-tests/security-tests.md#race-tests).
 
-- Labels come from **fixed sets**: route patterns (`/api/tenants/{tenant}/projects`), a closed list of methods (`OTHER` for the rest), status classes, limit names.
-- `TestClientsCantMintSeries`: send random paths, unknown methods, odd headers and random query strings, and assert the number of series didn't grow.
-- Storage of request metrics scales with routes, never traffic: 10,000 requests to one route are one row per minute.
-- `/metrics` output matches a **golden file**, and refuses a wrong or missing token.
+## 2. Enumeration
 
-## Rate limits
+- **Enumeration comparisons are byte for byte.** For taken vs free email, known vs unknown account, wrong key vs unknown route: compare status, body, cookies and headers (ignoring only per-request values such as the request ID and date), and that the same tables were written. Only the inbox may differ.
+- Timing is part of the answer. Test that the expensive path runs, not wall-clock time.
 
-- **Pre-fill, don't loop:** create the counter row (or fill the in-memory counter through the middleware) at the threshold, keyed exactly as the limiter keys it, then send one request.
+## 3. Nothing secret in the logs
 
-  ```
-  rateLimits.forLimit("auth:per-ip", "192.0.2.10").exhausted().createOne(…)
-  resp = send(POST /api/auth/login, from="192.0.2.10")
-  assert resp.status == 429
-  assert retryAfterWithin(resp, 1..900)                     # seconds, rounded up
-  assert onlyEvent("rate_limit.reached")
-  assert nothing created
-  ```
+- **Nothing secret in the logs:** capture every log line while driving flows that carry passwords, tokens, codes, cookies, CSRF tokens, API keys and emails in queries, then assert none of those raw values appears. Do the same for event payloads, error reports, exports and alerts.
 
-- Make sure the test's earlier requests haven't already created the counter, or you'll pre-fill a different window.
-- **Keying:** one IPv6 /64 shares a budget, separate IPv4 addresses don't. Behind a trusted proxy, the forwarded address is counted. From an untrusted connection, a changing `X-Forwarded-For` doesn't reset the budget.
-- **Order and spending:** limits apply in order (per user, then per email, then global). A request refused by an earlier limit spends no later one. Forged requests (no CSRF token) aren't counted. Unknown emails count like known ones (or the limit becomes an oracle).
-- **Global limits** answer 503 rather than 429 where designed. Challenge levels (CAPTCHA) answer 428, verify one token once, and a 428 creates nothing.
-- **Concurrency:** 100 concurrent requests against a limit of 50 let exactly 50 through and record the crossing once.
+## 4. Metrics cardinality
 
-## Fakes at external boundaries
+- **Metrics cardinality:** labels come from fixed sets (route pattern, never the raw path). A test sends random paths, methods and headers and asserts no new series appears.
+- `/metrics` matches a golden file and refuses a wrong or missing token (`testing/strategy`, golden files).
 
-| Boundary | Fake | Still real |
-| --- | --- | --- |
-| SMTP | an in-memory mailbox driver that records each message (to, subject, text, HTML, headers) | the queue, the worker, templates, the listener deciding to send |
-| CAPTCHA | a fake provider for the flow tests; a local HTTP server imitating the provider for the client tests | the challenge levels and limiter |
-| Outbound HTTP (webhooks, verifiers) | a local HTTP test server | your client: timeouts, redirects **not** followed, oversized and non-JSON bodies, signing |
+## 5. Tokens
 
-- Test the client against the fake server for failure modes: hung server (times out), redirect (not followed, target never called), 500, malformed JSON, an endless body (bounded read), and that it sends exactly the documented fields.
-- Read links and codes from the recorded message's **text and HTML parts**, and assert both carry the same link.
+- **Tokens:** stored as a digest only, used once (also under concurrency), expire, travel in bodies never URLs.
 
-## Golden files
+## 6. Rate limits
 
-- For byte-exact output: metrics exposition, rendered emails, CSV exports, generated code, a security-headers snapshot.
-- Stored beside the test (`testdata/<name>.golden`). Regenerate only with an explicit switch (`UPDATE_GOLDEN=1`), never automatically when they differ, and review the diff in the change.
-- Strip non-deterministic values (timestamps, random IDs) before comparing, or inject fixed ones.
+- **Test limits by pre-filling the counter** (a factory for the counter row, keyed exactly like the limiter: per IP, per IPv6 /64, per account, per email) to its threshold, then send **one** request. Assert 429, a rounded-up `Retry-After`, the refusal event recorded once, and nothing created.
+- NEVER loop hundreds of requests to reach a limit. It's slow, and flaky at window boundaries.
+- Make sure the test's own earlier requests haven't already created the counter you pre-fill.
+- Limits may be switched off in the e2e configuration (one run signs up many users from one IP), but never in tests of the limits themselves.
+- Keying, order, challenge levels and the concurrency check: [security-tests/security-tests.md#rate-limits](security-tests/security-tests.md#rate-limits).
 
-## Performance budgets
+## Pre-merge checklist
 
-### Benchmarks with a budget
-
-```
-BenchmarkRequestOverhead:
-  handler = middlewareStack(noopHandler)    # request ID, access log to a discarding writer, metrics
-  for i in 0..N: handler.serve(request)
-  # budget: ≤ 20 µs and ≤ 3 allocations per request
-```
-
-- Write the budget in the docs beside the benchmark. A change that exceeds it needs a reason in review.
-- Use allocation counts as well as time. They're stable across machines, while time isn't.
-
-### `EXPLAIN` tests
-
-```
-plan = explain(db, query, discourageSeqScan = true)    # in a rolled-back transaction
-assert plan uses index "events_tenant_created_idx"
-assert plan has no "Seq Scan on events"
-```
-
-- For queries on tables that grow without bound: audit events, logs, erasure and retention jobs, per-tenant lists.
-- Discouraging sequential scans makes a ten-row test table plan like a ten-million-row one.
-
-### Volume checks with a budget
-
-- A seeder fills a **development** database at realistic volume (e.g. 1,000,000 events, mostly recent, with bursts).
-- Run the real queries with `EXPLAIN (ANALYZE, BUFFERS)` and record each timing in the docs with the date and engine version, e.g. "list 0.6 ms, counts 88 ms, 7-day counts 1.2 s, all under the 2 s budget".
-- A query over budget gets an index, a rollup table or a narrower default window, never a slower page or a longer timeout.
-
-### Bounds
-
-Every in-memory collection, queue or cache that grows with input has a cap and a test filling it past the cap: the oldest is evicted, or new entries are refused, and memory stays bounded.
+- [ ] Any lock or uniqueness guarantee: a race test that failed with the lock removed.
+- [ ] Any "same answer" promise (enumeration): byte-for-byte comparison test.
+- [ ] New secret-bearing field or flow: covered by the "nothing secret in the logs" test.
+- [ ] New metric label: from a fixed set, covered by the cardinality test.
+- [ ] Rate limit: tested by pre-filling, 429 plus `Retry-After`, nothing created.

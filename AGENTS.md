@@ -10,35 +10,9 @@ Context for coding agents working in this repo. Read it before changing anything
 
 ## Skills
 
-Generic "how I build apps" skills live in `.agents/skills/` (committed, unlike the plans). Load the matching one before working in its area:
+Skills from [harrisonclewis/skills](https://github.com/harrisonclewis/skills) are installed in `.agents/skills/` and `.claude/skills/`, and the version is recorded in `.ai/skills.json`. `.ai/rules/` says which skills apply to which files; the managed block at the end of this file explains how to use it. They are the source of truth: where the code still differs from them, the code is out of date. Update them with `/update-skills`, not by editing them here.
 
-| Skill | Load it when |
-|---|---|
-| `api` | Adding or changing an endpoint, list, table, migration, seeder or event; reviewing API or data-layer code |
-| `auth` | Any sign-up, sign-in, password, session, invitation, deletion or credential flow; any endpoint taking an unproven email, ID, token or key |
-| `conventions` | Before starting any change (find and read the docs); adding a check, doc or plan; renaming; before saying "done" |
-| `delivery` | The user hands over notes or an idea, asks for a plan or "build this"; orchestrating agents; closing a plan, committing, PR |
-| `frontend` | Adding or changing a page, route, list, form, dialog, component, chart or UI text; reviewing frontend code |
-| `naming` | Before adding or renaming a route, handler, page, client method, permission, event or rate limit |
-| `ops` | An endpoint that creates rows or checks a secret; logging, metrics, alerts, admin features, config and secrets, a release or first deploy, an incident |
-| `release` | Cutting, tagging or publishing a Lewbox release, with the facts in [`RELEASING.md`](RELEASING.md). Every release follows it; never publish by hand |
-| `security` | Before adding or changing an endpoint, an auth flow, a permission, a token or secret, a cookie, a redirect, a log line, a template or a config variable |
-| `structure` | Creating a file, package, module, component, page or endpoint; adding a dependency; deciding where code goes |
-| `testing` | Writing or reviewing tests; adding an endpoint, page, table, permission, event or rate limit; before saying "done" |
-| `tooling` | The Makefile, env files, compose, the dev server, running tests or e2e locally, CI |
-
-The skills are copied from [harrisonclewis/skills](https://github.com/harrisonclewis/skills); update them by copying its `skills/` folder over `.agents/skills/`, not by editing them here. **Releases** follow the `release` skill (`/release` in Claude Code, via the `.claude/skills/release` symlink), with Lewbox's checks, assets, version rules and upgrade notes in [`RELEASING.md`](RELEASING.md). Never publish by hand.
-
-**Where Lewbox deviates (recorded; these win over the skills):**
-
-- The error body stays `{"error":{"code","message","details"}}` — the CLI's `--json` must be byte-identical to the API body. Status codes follow the api-design table; a field-level error names the field in `details`.
-- `DELETE` answers 200 with the deleted record, not 204, for the same parity reason (D42).
-- The workspace is chosen by the `Lewbox-Organization` header (CLI-first), not the URL path.
-- One process, one SQLite file (D2): migrations run on start, after the deploy's backup. IDs are app-generated UUIDv7, and names/slugs are looked up like IDs, so no prefixed public IDs.
-- No email (D4): email verification, account lock and unlock links, invitations (D18), email blocks, the mail outbox and CAPTCHA don't apply. Sign-up approval and rate limits are the abuse defence.
-- One web build with `/admin` (D13): no hidden admin door, no separate admin bundle; instance admin is an account role.
-- Passwords use PBKDF2-SHA256 (stdlib), not Argon2id.
-- Plans live in `.agents/plans/` as phase briefs plus `DECISIONS.md`/`STATUS.md`; new plans follow the delivery skill's plan template.
+**Releases** follow the `release` skill (`/release`), with Lewbox's checks, assets, version rules and upgrade notes in [`RELEASING.md`](RELEASING.md). Never publish by hand.
 
 ## Layout
 
@@ -110,7 +84,7 @@ The four Go checks (or `make test`, which runs the tests under `-race` and adds 
 - **DB:** never hand-edit generated `internal/db/*.sql.go`. Add a new numbered migration; don't edit applied ones. Invariants that must hold under concurrency go **in the SQL statement** (see the last-admin guard in `queries/users.sql`).
 - **Output:** results go to stdout; progress (checks, `→ sudo …` lines, installer output) goes to stderr. Text rendering is in `render.go`; JSON is the default when stdout isn't a terminal.
 - **Exit codes:** 0 ok (including a declined confirmation), 1 failure, 2 usage (`usagef`), 130 interrupted. Destructive commands call `a.confirm(...)` and need `--yes` outside a terminal.
-- Go 1.27: use `errors.AsType`, std `uuid`, `crypto/pbkdf2`. Prefer the standard library; ask before adding dependencies.
+- Go 1.27: use `errors.AsType`, std `uuid`. Passwords use Argon2id (`golang.org/x/crypto/argon2`); PBKDF2 stays only to verify older hashes. Prefer the standard library; ask before adding dependencies.
 
 ## Rules for code that touches a machine
 
@@ -141,7 +115,7 @@ These came from running against real AerolVM. Don't regress them.
 
 ## Docs
 
-- There are two documentation books, one page per task, with front matter (`title`, `description`) and relative links: `docs/consumer/` for customers (served at `/v0/docs`) and `docs/platform/` for operators (served at `/v0/platform`). Each book's `README.md` is its nav. When behavior, flags or messages change, update the matching page in the right book and `docs/platform/reference/cli.md` in the same change. `docs/README.md` is the GitHub index for both books; add new pages to their book's README.
+- There are two documentation books, one page per task, with front matter (`title`, `description`, `order`, `section`) and relative links: `docs/consumer/` for customers (served at `/v0/docs`) and `docs/platform/` for operators (served at `/v0/platform`). Each book's `_nav.md` is its nav, the only source of section and page order; its `README.md` is the home page. When behavior, flags or messages change, update the matching page in the right book and `docs/platform/reference/cli.md` in the same change. `docs/README.md` is the GitHub index for both books; add new pages to their book's `_nav.md`.
 - The web console has its own contributor guide in `web/README.md`: how it is built and served, the auth and CSP rules, and how to add a page.
 - Design notes and verified findings go in `docs/design/`.
 
@@ -150,3 +124,53 @@ These came from running against real AerolVM. Don't regress them.
 - Don't commit, push or create branches unless asked.
 - Keep changes scoped. Update tests with behavior, and never weaken a test to make it pass.
 - If gopls reports errors that `go build`/`go vet` don't, its snapshot is stale; trust the build.
+
+<!-- harrisonclewis/skills:start -->
+## Skills and rules
+
+Skills from [harrisonclewis/skills](https://github.com/harrisonclewis/skills) hold the detail; `.ai/rules/` says which apply to which files.
+
+### Before planning or editing
+
+1. Open `.ai/rules/index.md`, read every rule file whose globs cover the files in scope, and load everything those rules name. `backend/database` means: load the `backend` skill and read its `references/database.md` in full. A task that spans areas loads each area's. Creating, moving or splitting a file also reads `codebase/structure`. A reference to a skill that isn't installed doesn't apply to this project and is skipped.
+2. A rule's text below its managed block is this project's own convention and wins over a managed block and a skill's default. Between two rules, the narrower glob wins. When they conflict, follow the winner and say so.
+3. Name the skills and references you loaded in your final report.
+
+### Keep the rules true
+
+- You add a folder no rule's `paths` covers: add its glob to the closest rule, or create `.ai/rules/<area>.md`, then rebuild the index.
+- You move or rename a folder: update every glob that pointed at it.
+- The user states a lasting convention ("always…", "never…"): add it below the matching rule's managed block, in a few lines. If unsure it should last, propose it in your report instead.
+- Never edit a managed block (between the `harrisonclewis/skills` start and end comments); `map` replaces it.
+- The index is rebuilt from the `paths:` frontmatter of every `.ai/rules/*.md` and `.ai/rules/boost/*.md` file, sorted by file path, in exactly this format:
+
+  ```markdown
+  # Project Rules Index
+
+  Before planning or editing, find the row whose globs match the file's path and read that rule file.
+
+  | Applies to | Rule file |
+  | --- | --- |
+  | app/Http/**, routes/** | .ai/rules/http.md |
+  ```
+
+### Always
+
+- SQL values are bound parameters; varying identifiers (sort columns) come from fixed maps. `backend/database`
+- Never cast output to raw HTML (`v-html`, `dangerouslySetInnerHTML`, `{!! !!}`, `|safe`). `security/defaults`
+- Never log request paths, query strings, headers, bodies, tokens or raw errors; a 500 says only "Something went wrong" plus the request ID. `production/observability`
+- Tokens come from a CSPRNG (256 bits); bearer secrets are stored as SHA-256 digests, short codes as HMACs, and compared in constant time. `accounts/tokens`
+- Every mutation route names a permission; the tenant and user come from the authenticated context, never the request. `security/authorisation`
+- Missing, malformed, another tenant's and not-a-member all get the same 404; 403 is only for a member who lacks a permission. `backend/api`
+- A signed-out flow answers identically whether or not the account exists. `accounts/enumeration`
+- Reject unknown JSON fields and malformed input; coerce nothing. `backend/api`
+- A change, its rechecks and its audit event commit in one transaction, with rules rechecked under the lock. `backend/database`, `backend/domain-events`
+- Once data matters, migrations are append-only; never migrate on server start. `backend/database`
+- Production refuses to start on insecure config. `production/config`
+- Never silence the type checker or regenerate a lockfile to dodge a conflict. `security/defaults`
+- Tests use the real database and never mock your own code; a test must be able to fail; never skip, loosen or retry a test to make it pass. `testing/strategy`
+- Update the docs your change makes untrue in the same change, public docs included; when a doc and the code disagree, stop and ask. `codebase/docs`, `codebase/public-docs`
+- UI: keyboard and screen-reader usable, role-named tokens instead of raw colours, and every visible word in sentence case. `design/accessibility`, `design/design-system`, `design/ux-copy`
+- Never stop processes you didn't start, and never push, deploy, delete data or act outside the machine without the user's say-so. `codebase/agent-etiquette`
+- Don't claim a security feature exists until it is built and tested. `security/defaults`
+<!-- harrisonclewis/skills:end -->

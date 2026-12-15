@@ -1,0 +1,5 @@
+interface:
+  display_name: "Map"
+  short_description: "Map project folders to rule files, and keep them true"
+policy:
+  allow_implicit_invocation: false

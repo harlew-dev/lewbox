@@ -1,119 +1,51 @@
-# Authorisation
+# Authorisation and privileged actions
 
-Read with `SKILL.md` section 7. Permission names follow `naming` (`<resource>.<action>`, e.g. `project.store`, `tenant.member.destroy`).
+Read when adding a role, permission, tenant-scoped route or privileged action.
 
-## The model
+Every route that acts on data names who may do it, and the answer comes from the server's own tables, never from the request. Permission names follow `codebase/naming` (`<resource>.<action>`, e.g. `project.store`, `tenant.member.destroy`). The status/404 rules are `backend/api`; the lock order and transactions are `backend/database`; sessions and the factor a fresh proof uses are `accounts/sign-in`; the hidden admin door and operator roles are `security/admin-console`.
 
-Data belongs to a tenant (e.g. workspace, organisation, team). A user reaches a tenant through a membership row with a role. Each role is a set of named permissions, granted in **one table** in code:
+## When to use
 
-```
-grants = {
-  owner:  {tenant.update, tenant.destroy, tenant.member.index, tenant.member.update, tenant.member.destroy,
-           tenant.invitation.index, tenant.invitation.store, tenant.invitation.destroy,
-           project.store, project.update, project.destroy},
-  admin:  {tenant.update, tenant.member.*, tenant.invitation.*, project.store, project.update, project.destroy},
-  member: {project.store, project.update},
-  viewer: {},
-}
+- Adding a role, a permission or a tenant-scoped route.
+- Changing who may do something, or adding a membership change, removal or leave.
+- Adding a sensitive action that needs fresh proof or a typed confirmation.
 
-func (role) can(permission) bool:
-  return grants[role]?.contains(permission) ?? false      # unknown role -> false
-```
+## Reference
 
-- Reading the tenant and its ordinary records requires membership only. Lists that expose other people's personal data (member emails, invitations) need their own permission; viewers don't get them.
-- The same permission names are exported to the client's types; a test checks the server list and the client list agree.
-- **Fail closed everywhere**: unknown role, unknown permission, unknown scope, unknown access mode, a `switch` without a matching case all deny. Never `default: allow`.
+| File | Read when |
+| --- | --- |
+| [authorisation/authorisation.md](authorisation/authorisation.md) | The grants table, route registration, loading the tenant, lock order, role rules, the matrix test |
 
-## Route registration enforces it
+## 1. Authorisation
 
-```
-tenant := router.group("/api/tenants/{tenant}", requireSession, requireTenant)
-tenant.get("/projects", projects.index)                                   # reads: membership
-tenant.can("POST",   "/projects",           "project.store",   projects.store)
-tenant.can("PATCH",  "/projects/{project}", "project.update",  projects.update)
-tenant.can("DELETE", "/membership",         ANY_MEMBER,        membership.destroy)
+- **Every mutation route names its permission** (`<resource>.<action>`, per `codebase/naming`) at registration. The router **MUST refuse to start** (panic/throw at boot) if a tenant-scoped mutation is registered without one. A route every member may do names an explicit "any member" permission, so "forgot" and "everyone" never look the same.
+- **Every path to the same effect checks the same permission.** Bulk, batch, import, export, background-job and legacy routes enforce authorisation per item, because "authenticated" is never "authorised". Compare sibling routes for equivalent checks, not just presence, and a body field never widens what the permission allows.
+- **One grants table** maps role to permissions. Nothing else encodes "admins can...". Unknown roles, scopes and modes grant **nothing** (fail closed: `default: return false`).
+- **Tenant and user come from the authenticated context, never the request.** Load the tenant by joining through the caller's membership in one query; put tenant and role in the request context. NEVER accept `tenantId`, `userId`, `ownerId` or `role` from a body or query to decide access. Every query takes the tenant ID from context.
+- Child records are looked up **by tenant AND public ID**. A project ID from another tenant (even one the caller belongs to) is a 404.
+- **Recheck inside the transaction under locks.** A write that depends on authority (role changes, removals, leaving, invitations, deletes, key management) locks the tenant row (`SELECT ... FOR UPDATE`), re-reads the actor's role and the target, then acts. The middleware check is a fast path; the in-transaction check is the truth. Use one global lock order (e.g. user, then tenant, then children by ID) or you will deadlock.
+- Invariants are checked under the same lock: "a tenant always has an owner" (409 on the last owner leaving/demoting), "an admin may only assign roles below admin", "an invitation can never grant owner".
+- The API returns the caller's computed `permissions` with the tenant; the UI hides controls with them. The UI never keeps its own copy of the rules, and hiding is never the enforcement.
+- Unguessable public IDs are not access control. Every route checks membership.
 
-# inside the group type:
-func handle(method, path, h):
-  if method not in {GET, HEAD}: panic("mutation " + path + " must name a permission")
-```
+Detail (grants table, route registration, lock order, matrix test): [authorisation/authorisation.md](authorisation/authorisation.md).
 
-- The tenant group **panics/throws at startup** if a mutation is registered without a permission. "Every member may do this" is an explicit `ANY_MEMBER`, so an omission is never mistaken for intent.
-- A **role x route matrix test** walks every registered tenant route with every role and asserts the status (2xx/403/404). A new route without a matrix row fails the test.
+## 2. Sensitive actions and secrets shown once
 
-## Loading the tenant
+- **Fresh proof in the same request** for: deleting the account or a tenant, changing password or email, exporting personal data, creating or broadening API keys, viewing or regenerating recovery codes, disabling a second factor (password **and** code).
+- **The server chooses the factor** from the locked account row: second factor enabled means an authenticator/recovery code; otherwise the current password. The client cannot pick the weaker one; a correct password with no code when a code is required is refused.
+- Proof is checked **inside the action's request and transaction**, never by a separate "verify" endpoint whose success is remembered. (A UX pre-check endpoint is fine, but the action checks again.)
+- High-blast-radius deletes add a typed confirmation (the tenant's current name), rechecked under the lock.
+- A wrong proof is **422 on the field**, not 401, and a refused action leaves earlier state usable (a pending request, an unused code).
+- **Secrets shown once:** a created API key, a TOTP seed, recovery codes. Returned only in the creating response, with `Cache-Control: no-store`. The client keeps them in the dialog's component state only; never in a global data cache, `localStorage`, URL, toast, log, event, error report or export. Navigating away or closing discards them. There is no "show again" endpoint.
 
-```
-func requireTenant(req, next):
-  id = parsePublicId("tnt", req.pathParam("tenant"))      # wrong prefix/shape -> 404, no query
-  if !id: return 404
-  row = SELECT t.*, m.role FROM tenants t
-        JOIN memberships m ON m.tenant_id = t.id AND m.user_id = :sessionUserId
-        WHERE t.public_id = :id
-  if !row: return 404                                      # missing and not-a-member look identical
-  ctx.tenant = row
-  return next(req)
-```
+Detail: [authorisation/authorisation.md](authorisation/authorisation.md).
 
-- One query through the membership: there is no code path that loads a tenant and checks membership afterwards (and forgets).
-- Missing tenant, not a member, malformed ID: **the same 404**, so tenant IDs can't be probed.
-- `requirePermission(p)` returns **403** only when the caller is a member whose role lacks `p`.
+## Pre-merge checklist
 
-## Never trust the request for identity or scope
-
-| Value | Comes from | Never from |
-| --- | --- | --- |
-| Acting user | Session / credential in context | Body, query, header |
-| Tenant | Path param, resolved through membership into context | Body (`tenantId` in a body is rejected as an unknown field) |
-| Role | Membership row (or the key's saved scopes intersected with it) | Body, client-side state |
-| Owner of a new record | Context | Body |
-
-```
--- every tenant query takes the tenant from context
-SELECT ... FROM projects WHERE tenant_id = :ctxTenantId AND public_id = :projectId
-```
-
-A project ID belonging to another tenant, even one the caller is in, returns the same 404 as a missing one. Public IDs are unguessable, but **access never depends on that**.
-
-## Recheck inside the transaction, under locks
-
-Middleware checks happen before the transaction; between check and write, a concurrent request can demote, remove or delete. So authority-dependent writes do:
-
-```
-tx:
-  tenant = SELECT ... FROM tenants WHERE id = :ctxTenantId FOR UPDATE   # serialise membership changes
-  actor  = SELECT role FROM memberships WHERE tenant_id = :t AND user_id = :me
-  if !actor || !actor.role.can("tenant.member.update"): return 403
-  target = SELECT ... FROM memberships WHERE tenant_id = :t AND user_id = :target
-  if !target: return 404
-  if !actor.role.assignable.contains(target.role) || !actor.role.assignable.contains(newRole): return 403
-  if target.role == owner && newRole != owner && countOwners(t) == 1: return 409 "last owner"
-  UPDATE ...
-```
-
-- **Global lock order**, documented once and used everywhere, e.g. user row, then session, then tenant, then children by ascending ID. Two flows locking the same rows in opposite orders deadlock under load (invitation accept vs revoke is the classic case).
-- Multi-row locks (deleting an account that owns several tenants) take them **in ID order**.
-- Typed confirmations (a tenant's name before deletion) are rechecked under the lock, so a tab opened before a rename can't delete under the old name.
-- A suspended actor discovered under the lock answers like a dead session (401).
-
-## Role rules worth copying
-
-- **Assignable roles:** an owner may assign any role; an admin only roles below admin; others none. Acting on a member needs the permission **and** both the target's current role and the new role in your assignable set.
-- **Invitations never grant owner.** Invite as admin, then promote. A leaked link can't hand over a tenant.
-- **Last owner invariant:** demoting, removing or leaving as the only owner is 409. Two owners demoting each other concurrently leave one, because both run under the tenant lock.
-- **Acting on yourself** goes through dedicated routes (leave = `DELETE /tenants/{tenant}/membership`), not the member-management routes (422 there).
-- Ownership transfer = promote someone, then step down. No separate flow to secure.
-- **Removal revokes derived authority in the same transaction** (the removed member's personal API keys for that tenant), so the next request from any credential fails.
-- Creating a tenant makes the creator owner **in the same transaction**.
-
-## Telling the UI
-
-The tenant response includes `role`, sorted `permissions` and `assignableRoles` (empty arrays, never null), computed from the grants table. The UI hides or disables controls with `can(tenant, "project.store")`. It never re-implements the rules, and the API always enforces them.
-
-## Account-level routes
-
-Routes not under a tenant (`/api/auth/*`) take the user from the session only. "Who am I acting on" is always the session user; there is no `/users/{user}` write for ordinary users.
-
-## Cross-tenant code
-
-Code that legitimately crosses tenants (operator/admin tooling) lives behind its own authentication, route group and audit (`ops`). Ordinary routes never query without a tenant predicate. If you have a registry of tenant-owned tables, every table with a `tenant_id` is listed there and tested.
+- [ ] Every tenant-scoped mutation names a permission; the router would refuse to boot without it; the role x route matrix test has a row for it.
+- [ ] Tenant and user come from the auth context; no access decision uses a body/query ID, owner or role.
+- [ ] Bulk, batch, import, export, job and legacy paths enforce per-item authorisation equal to their sibling routes; no body field widens a permission.
+- [ ] Authority-dependent writes recheck under a lock inside the transaction, in the global lock order.
+- [ ] Sensitive actions take fresh proof chosen by the server, checked in the same transaction.
+- [ ] Secrets shown once: `no-store`, component state only, never logged/cached/exported.

@@ -1,3 +1,5 @@
 interface:
   display_name: "Release"
   short_description: "Cut, tag and publish a release with checked notes and assets"
+policy:
+  allow_implicit_invocation: false

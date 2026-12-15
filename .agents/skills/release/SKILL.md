@@ -1,6 +1,6 @@
 ---
 name: release
-description: Cut and publish a release of any package or app - preflight, every check the project requires, CI on the release commit, the version, release notes in one fixed structure (opening paragraph, Highlights, Fixed, Upgrade notes, Tested, What's Changed), the user's go-ahead, the build, the annotated tag, the GitHub release and registry publish, and checks afterwards. Reads the project's own facts (checks, assets, version rules, upgrade notes) from its RELEASING.md, and writes one with the user if it is missing. Use when the user asks to release, cut, tag or publish a version.
+description: Run when the user asks to release, cut, tag or publish a version. Covers preflight, checks, CI, version and notes in a fixed structure, the go-ahead, tag, GitHub release and publish.
 argument-hint: "[vX.Y.Z]"
 disable-model-invocation: true
 ---

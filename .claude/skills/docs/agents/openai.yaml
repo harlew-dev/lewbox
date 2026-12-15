@@ -1,0 +1,5 @@
+interface:
+  display_name: "Docs"
+  short_description: "Set up and sync internal and public docs, with a report first"
+policy:
+  allow_implicit_invocation: false

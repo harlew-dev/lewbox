@@ -1,0 +1,5 @@
+interface:
+  display_name: "Realign"
+  short_description: "Re-read the rules mid-session and fix what the agent drifted from"
+policy:
+  allow_implicit_invocation: false

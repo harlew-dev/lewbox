@@ -1,0 +1,5 @@
+interface:
+  display_name: "Build"
+  short_description: "Build one plan through review, fixes, docs and checks"
+policy:
+  allow_implicit_invocation: false

@@ -1,0 +1,5 @@
+interface:
+  display_name: "Incident"
+  short_description: "Run an incident from detection to blameless review"
+policy:
+  allow_implicit_invocation: false

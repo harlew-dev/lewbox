@@ -1,0 +1,5 @@
+interface:
+  display_name: "Fix"
+  short_description: "Fix one bug with a failing repro, root cause and regression test"
+policy:
+  allow_implicit_invocation: false

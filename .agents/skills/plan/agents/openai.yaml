@@ -1,0 +1,5 @@
+interface:
+  display_name: "Plan"
+  short_description: "Write a plan folder, its phases, Goals and index row"
+policy:
+  allow_implicit_invocation: false

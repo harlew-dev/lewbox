@@ -1,0 +1,3 @@
+interface:
+  display_name: "Frontend"
+  short_description: "Data hooks, forms, lists, routing and sensitive values in the UI"

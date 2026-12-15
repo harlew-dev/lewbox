@@ -1,0 +1,5 @@
+interface:
+  display_name: "Triage"
+  short_description: "Route raw notes into plans, batches and questions"
+policy:
+  allow_implicit_invocation: false

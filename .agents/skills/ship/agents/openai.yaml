@@ -1,0 +1,5 @@
+interface:
+  display_name: "Ship"
+  short_description: "Commit securely, then push and open a PR when authorised"
+policy:
+  allow_implicit_invocation: false

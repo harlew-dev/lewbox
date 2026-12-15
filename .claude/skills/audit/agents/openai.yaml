@@ -1,0 +1,5 @@
+interface:
+  display_name: "Audit"
+  short_description: "Audit the app against the skills, plan or apply the fixes"
+policy:
+  allow_implicit_invocation: false

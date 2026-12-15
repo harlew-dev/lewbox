@@ -1,0 +1,3 @@
+interface:
+  display_name: "Accounts"
+  short_description: "Enumeration-safe sign-up, sign-in, account changes and tokens"

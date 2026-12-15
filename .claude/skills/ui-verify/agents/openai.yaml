@@ -1,0 +1,5 @@
+interface:
+  display_name: "Verify UI"
+  short_description: "Check every state, width and stress case before done"
+policy:
+  allow_implicit_invocation: false

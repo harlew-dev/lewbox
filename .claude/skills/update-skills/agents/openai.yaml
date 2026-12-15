@@ -1,0 +1,5 @@
+interface:
+  display_name: "Update skills"
+  short_description: "Install or update the skills and rules in this project"
+policy:
+  allow_implicit_invocation: false

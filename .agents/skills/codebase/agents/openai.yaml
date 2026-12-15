@@ -1,0 +1,3 @@
+interface:
+  display_name: "Codebase"
+  short_description: "Naming, structure, checks, dev loop, CI, docs and agent etiquette"

@@ -1,3 +1,3 @@
 interface:
   display_name: "Security"
-  short_description: "Apply default security rules to every endpoint and page"
+  short_description: "Security defaults, CSRF, authorisation, limits, privacy and admin"

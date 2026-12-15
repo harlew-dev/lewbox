@@ -1,0 +1,5 @@
+interface:
+  display_name: "Overnight"
+  short_description: "Build the queue unattended in auto mode and parallel worktrees"
+policy:
+  allow_implicit_invocation: false

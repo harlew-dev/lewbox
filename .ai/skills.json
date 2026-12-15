@@ -1,0 +1,8 @@
+{
+  "source": "harrisonclewis/skills",
+  "version": "701a45fda103b45d779b203faad9b6ef42554bff",
+  "agents": ["claude-code", "codex", "opencode"],
+  "scope": "project",
+  "bundles": ["backend", "ui"],
+  "skills": ["codebase", "security", "production", "testing", "backend", "accounts", "frontend", "design", "audit", "build", "docs", "fix", "incident", "map", "overnight", "plan", "realign", "release", "rename", "ship", "triage", "ui-verify", "update-skills"]
+}
