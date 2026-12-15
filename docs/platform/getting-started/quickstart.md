@@ -1,6 +1,8 @@
 ---
 title: Quickstart
 description: Run Lewbox, a working AerolVM node and your first sandbox on one Linux machine in about five minutes.
+order: 1
+section: Get started
 ---
 
 Lewbox runs AerolVM sandbox clusters for you: it installs AerolVM on your machines, joins them into clusters, and keeps track of them from one server. This page gets you from nothing to a running node, then to a sandbox that prints `hello` and is cleaned up.

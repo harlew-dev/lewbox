@@ -50,7 +50,11 @@ trap 'rm -rf "$JAR"' EXIT
 cust() {
 	local m="$1" p="$2" out
 	shift 2
-	out=$(curl -fsS -X "$m" -b "$JAR/c" -c "$JAR/c" -H 'Content-Type: application/json' -H "Lewbox-Organization: $ORG" -H "X-CSRF-Token: $(cat "$JAR/c.csrf" 2>/dev/null || true)" "$API$p" "$@") || return
+	case $p in
+	/v0/members* | /v0/admin-keys* | /v0/sandbox-keys* | /v0/sandboxes* | /v0/snapshots* | /v0/archives* | /v0/usage* | /v0/limits* | /v0/subscriptions* | /v0/regions*)
+		p="/v0/organizations/$ORG${p#/v0}" ;;
+	esac
+	out=$(curl -fsS -X "$m" -b "$JAR/c" -c "$JAR/c" -H 'Content-Type: application/json' -H "X-CSRF-Token: $(cat "$JAR/c.csrf" 2>/dev/null || true)" "$API$p" "$@") || return
 	[[ $p != /v0/auth/session ]] || jq -r '.csrf_token // empty' <<<"$out" >"$JAR/c.csrf"
 	printf '%s\n' "$out"
 }
@@ -96,7 +100,7 @@ email="arch-$RUN@e2e.dev"
 admin POST /v0/users -d "{\"email\":\"$email\",\"password\":\"customer-password-123\"}" >/dev/null
 ORG="arch-$RUN"
 admin POST /v0/organizations -d "{\"slug\":\"$ORG\",\"name\":\"archive workspace\",\"owner\":\"$email\"}" >/dev/null
-admin PATCH "/v0/subscriptions/$CLUSTER" -H "Lewbox-Organization: $ORG" -d "{\"plan\":\"$plan\"}" >/dev/null
+admin PATCH "/v0/organizations/$ORG/subscriptions/$CLUSTER" -d "{\"plan\":\"$plan\"}" >/dev/null
 cust POST /v0/auth/session -d "{\"email\":\"$email\",\"password\":\"customer-password-123\"}" >/dev/null
 expect "the region says stopped sandboxes are archived" "[.data[] | select(.slug == \"$CLUSTER\" and .stop_policy == \"archive\")] | length == 1" "$(cust GET /v0/regions)"
 k=$(cust POST /v0/sandbox-keys -d "{\"name\":\"arch\",\"region\":\"$CLUSTER\"}")
@@ -171,7 +175,7 @@ expect "the file came back" ".stdout | contains(\"archived-$RUN\")" "$out"
 step "delete the archive: gone from AerolVM and the bucket"
 avm DELETE "/v1/sandboxes/$nsb" -o /dev/null
 d=$(cust DELETE "/v0/archives/$ARCHIVE")
-expect "deleted" '.kind == "archive" and .status == "active"' "$d"
+[[ -z $d ]] && pass "deleted (204, no body)" || { echo "$d" >&2; fail "delete returned a body"; }
 expect "no longer listed" "[.data[] | select(.kind == \"archive\" and .id == \"$ARCHIVE\")] | length == 0" "$(cust GET /v0/snapshots)"
 [[ -z $(bucket_keys "$REPO") ]] && pass "its repository is gone from the bucket" || fail "repository left under $REPO"
 

@@ -17,11 +17,11 @@ describe('routing', () => {
     stubAPI(
       {
         'GET /v0/organizations/acme': () => json(200, acme),
-        'GET /v0/usage': () =>
+        'GET /v0/organizations/acme/usage': () =>
           json(200, { from: '', to: '', granularity: 'day', totals: { sandbox_hours: 0, vcpu_hours: 0, memory_gib_hours: 0 }, data: [] }),
-        'GET /v0/sandboxes': () => json(200, { data: [] }),
-        'GET /v0/sandbox-keys': () => json(200, { data: [] }),
-        'GET /v0/regions': () => json(200, { data: [] }),
+        'GET /v0/organizations/acme/sandboxes': () => json(200, { data: [] }),
+        'GET /v0/organizations/acme/sandbox-keys': () => json(200, { data: [] }),
+        'GET /v0/organizations/acme/regions': () => json(200, { data: [] }),
       },
       customerUser,
       [acmeMembership],
@@ -53,9 +53,9 @@ describe('routing', () => {
     stubAPI(
       {
         'GET /v0/organizations/acme': () => json(200, acme),
-        'GET /v0/regions': () => json(200, { data: [] }),
-        'GET /v0/snapshots': () => json(200, { data: [], partial_nodes: [] }),
-        'GET /v0/members': () => json(200, { data: [] }),
+        'GET /v0/organizations/acme/regions': () => json(200, { data: [] }),
+        'GET /v0/organizations/acme/snapshots': () => json(200, { data: [], partial_nodes: [] }),
+        'GET /v0/organizations/acme/members': () => json(200, { data: [] }),
       },
       customerUser,
       [acmeMembership],
@@ -75,7 +75,7 @@ describe('routing', () => {
     stubAPI(
       {
         'GET /v0/organizations/acme': () => json(200, acme),
-        'GET /v0/members': () => json(200, { data: [] }),
+        'GET /v0/organizations/acme/members': () => json(200, { data: [] }),
       },
       customerUser,
       [acmeMembership],

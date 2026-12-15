@@ -1,6 +1,8 @@
 ---
 title: Turn on the firewall
 description: Turn on ufw on a node with exactly the ports Lewbox and AerolVM need, and optionally clear out rules they don't.
+order: 3
+section: Operations
 ---
 
 `lewbox firewall enable` turns on [ufw](https://wiki.ubuntu.com/UncomplicatedFirewall) on a node and opens only the ports that node needs: SSH, the ports for its install mode, the cluster ports from your private network only, and the few host ports AerolVM lets sandboxes reach.

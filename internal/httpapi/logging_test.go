@@ -126,10 +126,9 @@ func TestSecretsStayOutOfLogs(t *testing.T) {
 		t.Fatal(err)
 	}
 	keyHeaders := map[string]string{
-		"Authorization":            "Bearer " + login.Token,
-		httpapi.OrganizationHeader: org.Slug,
+		"Authorization": "Bearer " + login.Token,
 	}
-	res, body = ts.do("POST", "/v0/admin-keys",
+	res, body = ts.do("POST", "/v0/organizations/"+org.Slug+"/admin-keys",
 		`{"name":"ci","current_password":"`+adminPassword+`"}`, keyHeaders)
 	if res.StatusCode != http.StatusCreated {
 		t.Fatalf("admin key: status %d body %s", res.StatusCode, body)
@@ -181,6 +180,9 @@ func TestSecretsStayOutOfLogs(t *testing.T) {
 	}
 	if !strings.Contains(text, "route=GET /v0/profile") {
 		t.Errorf("no access log line for the profile route: %s", text)
+	}
+	if !strings.Contains(text, "route=POST /v0/organizations/{organization}/admin-keys") {
+		t.Errorf("no access log line for the new workspace route pattern: %s", text)
 	}
 	if strings.Contains(text, "token=lbs_") || strings.Contains(text, "token=lbp_") {
 		t.Errorf("a token reached the log: %s", text)

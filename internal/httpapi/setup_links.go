@@ -35,8 +35,12 @@ func (h SetupLinks) Store(w http.ResponseWriter, r *http.Request) {
 
 // Destroy revokes an unused setup link.
 func (h SetupLinks) Destroy(w http.ResponseWriter, r *http.Request) {
-	resp, err := h.svc.RevokeSetupLink(r.Context(), r.PathValue("setup_link"))
-	h.respond(w, http.StatusOK, resp, err)
+	_, err := h.svc.RevokeSetupLink(r.Context(), r.PathValue("setup_link"))
+	if err != nil {
+		h.respond(w, 0, nil, err)
+		return
+	}
+	writeNoContent(w)
 }
 
 // Check is the public lookup behind a setup link's page. The token travels

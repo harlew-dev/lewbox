@@ -111,6 +111,21 @@ type step struct {
 func TestBackendsAgree(t *testing.T) {
 	h := newHarness(t)
 	ctx := context.Background()
+	if _, err := h.local.CreateUser(ctx, service.CreateUserRequest{Email: "third@example.com", Password: "third-password-1"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.local.AddNode(ctx, service.AddNodeRequest{Name: "second-node", URL: "https://second.example:8443/"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.local.AddCluster(ctx, service.AddClusterRequest{
+		Slug:        "us-east",
+		AdminURL:    h.fake.URL(),
+		EndpointURL: h.fake.URL(),
+		Runtime:     "docker",
+		AdminToken:  clusterToken,
+	}); err != nil {
+		t.Fatal(err)
+	}
 
 	health := func(ctx context.Context, b backend.Backend) (any, error) {
 		v, err := b.Health(ctx)
@@ -152,10 +167,6 @@ func TestBackendsAgree(t *testing.T) {
 		v, err := b.GetNode(ctx, "extra-node")
 		return v, err
 	}
-	getNodeB := func(ctx context.Context, b backend.Backend) (any, error) {
-		v, err := b.GetNode(ctx, "node-b")
-		return v, err
-	}
 	missingNode := func(ctx context.Context, b backend.Backend) (any, error) {
 		v, err := b.GetNode(ctx, "missing")
 		return v, err
@@ -191,30 +202,55 @@ func TestBackendsAgree(t *testing.T) {
 		{
 			name: "disable user",
 			local: func(ctx context.Context, b backend.Backend) (any, error) {
-				v, err := b.SetUserDisabled(ctx, "second@example.com", true)
-				return v, err
+				return b.DisableUser(ctx, "second@example.com")
 			},
 			remote:  getSecond,
 			compare: true,
+		},
+		{
+			name:  "disable third user",
+			local: listUsers,
+			remote: func(ctx context.Context, b backend.Backend) (any, error) {
+				return b.DisableUser(ctx, "third@example.com")
+			},
 		},
 		{
 			name: "enable user",
 			local: func(ctx context.Context, b backend.Backend) (any, error) {
-				v, err := b.SetUserDisabled(ctx, "second@example.com", false)
-				return v, err
+				return nil, b.EnableUser(ctx, "second@example.com")
 			},
-			remote:  getSecond,
+			remote: getSecond,
+		},
+		{
+			name: "enable third user",
+			local: func(ctx context.Context, b backend.Backend) (any, error) {
+				return b.GetUser(ctx, "third@example.com")
+			},
+			remote: func(ctx context.Context, b backend.Backend) (any, error) {
+				return nil, b.EnableUser(ctx, "third@example.com")
+			},
+		},
+		{
+			name: "get enabled users",
+			local: func(ctx context.Context, b backend.Backend) (any, error) {
+				return b.ListUsers(ctx, service.ListUsersRequest{})
+			},
+			remote: func(ctx context.Context, b backend.Backend) (any, error) {
+				return b.ListUsers(ctx, service.ListUsersRequest{})
+			},
 			compare: true,
 		},
 		{
-			name:  "remove user",
-			local: getSecond,
+			name: "remove user",
+			local: func(ctx context.Context, b backend.Backend) (any, error) {
+				return nil, b.RemoveUser(ctx, "second@example.com")
+			},
 			remote: func(ctx context.Context, b backend.Backend) (any, error) {
-				v, err := b.RemoveUser(ctx, "second@example.com")
-				return v, err
+				return nil, b.RemoveUser(ctx, "third@example.com")
 			},
 			compare: true,
 		},
+		{name: "list users after remove", local: listUsers, remote: listUsers, compare: true},
 		{
 			name: "add node",
 			local: func(ctx context.Context, b backend.Backend) (any, error) {
@@ -227,14 +263,16 @@ func TestBackendsAgree(t *testing.T) {
 		{name: "list nodes", local: listNodes, remote: listNodes, compare: true},
 		{name: "get node", local: getExtraNode, remote: getExtraNode, compare: true},
 		{
-			name:  "remove node",
-			local: getExtraNode,
+			name: "remove node",
+			local: func(ctx context.Context, b backend.Backend) (any, error) {
+				return nil, b.RemoveNode(ctx, "extra-node", service.RemoveNodeRequest{})
+			},
 			remote: func(ctx context.Context, b backend.Backend) (any, error) {
-				v, err := b.RemoveNode(ctx, "extra-node", service.RemoveNodeRequest{})
-				return v, err
+				return nil, b.RemoveNode(ctx, "second-node", service.RemoveNodeRequest{})
 			},
 			compare: true,
 		},
+		{name: "list nodes after remove", local: listNodes, remote: listNodes, compare: true},
 		{
 			name: "add cluster",
 			local: func(ctx context.Context, b backend.Backend) (any, error) {
@@ -310,19 +348,19 @@ func TestBackendsAgree(t *testing.T) {
 		{name: "list cluster nodes", local: listClusterNodes, remote: listClusterNodes, compare: true},
 		{
 			name:  "remove cluster node",
-			local: getNodeB,
+			local: listClusterNodes,
 			remote: func(ctx context.Context, b backend.Backend) (any, error) {
-				v, err := b.RemoveNode(ctx, "node-b", service.RemoveNodeRequest{})
-				return v, err
+				return nil, b.RemoveNode(ctx, "node-b", service.RemoveNodeRequest{})
 			},
-			compare: true,
 		},
+		{name: "list cluster nodes after remove", local: listClusterNodes, remote: listClusterNodes, compare: true},
 		{
-			name:  "remove cluster",
-			local: resolveCluster,
+			name: "remove cluster",
+			local: func(ctx context.Context, b backend.Backend) (any, error) {
+				return nil, b.RemoveCluster(ctx, "eu-west", false)
+			},
 			remote: func(ctx context.Context, b backend.Backend) (any, error) {
-				v, err := b.RemoveCluster(ctx, "eu-west", false)
-				return v, err
+				return nil, b.RemoveCluster(ctx, "us-east", false)
 			},
 			compare: true,
 		},
@@ -396,7 +434,7 @@ func both(name string, fn callFunc) step {
 func TestOrganizationBackendsAgree(t *testing.T) {
 	h := newHarness(t)
 	ctx := context.Background()
-	for _, email := range []string{"owner@example.com", "member@example.com"} {
+	for _, email := range []string{"owner@example.com", "member@example.com", "extra@example.com"} {
 		if _, err := h.local.CreateUser(ctx, service.CreateUserRequest{Email: email, Password: "member-password-1"}); err != nil {
 			t.Fatal(err)
 		}
@@ -434,6 +472,9 @@ func TestOrganizationBackendsAgree(t *testing.T) {
 		{
 			name: "add member",
 			local: func(ctx context.Context, b backend.Backend) (any, error) {
+				if _, err := b.AddMember(ctx, "acme", service.AddMemberRequest{Email: "extra@example.com", Role: "viewer"}); err != nil {
+					return nil, err
+				}
 				return b.AddMember(ctx, "acme", service.AddMemberRequest{Email: "member@example.com", Role: "viewer"})
 			},
 			remote:  setMemberRole("viewer"), // unchanged, so it returns the same member
@@ -444,6 +485,9 @@ func TestOrganizationBackendsAgree(t *testing.T) {
 		{
 			name: "create admin key",
 			local: func(ctx context.Context, b backend.Backend) (any, error) {
+				if _, err := b.CreateAdminKey(ctx, "acme", service.CreateAdminKeyRequest{Name: "temp", CurrentPassword: adminPassword}); err != nil {
+					return nil, err
+				}
 				k, err := b.CreateAdminKey(ctx, "acme", service.CreateAdminKeyRequest{Name: "backend", ExpiresIn: "30d", CurrentPassword: adminPassword})
 				token = k.Token
 				return k, err
@@ -460,16 +504,14 @@ func TestOrganizationBackendsAgree(t *testing.T) {
 		},
 		both("list admin keys", listKeys),
 		{
-			name:  "revoke admin key",
-			local: listKeys,
+			name: "revoke admin key",
+			local: func(ctx context.Context, b backend.Backend) (any, error) {
+				return nil, b.RevokeAdminKey(ctx, "acme", "temp")
+			},
 			remote: func(ctx context.Context, b backend.Backend) (any, error) {
-				return b.RevokeAdminKey(ctx, "acme", "ci")
+				return nil, b.RevokeAdminKey(ctx, "acme", "ci")
 			},
-			check: func(t *testing.T, v any) {
-				if k, ok := v.(service.AdminKey); ok && k.Status != "revoked" {
-					t.Errorf("revoked key = %+v", k)
-				}
-			},
+			compare: true,
 		},
 		both("list admin keys after revoke", listKeys),
 		{
@@ -482,11 +524,14 @@ func TestOrganizationBackendsAgree(t *testing.T) {
 			compare: true,
 		},
 		{
-			name:  "remove member",
-			local: listMembers,
-			remote: func(ctx context.Context, b backend.Backend) (any, error) {
-				return b.RemoveMember(ctx, "acme", "member@example.com")
+			name: "remove member",
+			local: func(ctx context.Context, b backend.Backend) (any, error) {
+				return nil, b.RemoveMember(ctx, "acme", "extra@example.com")
 			},
+			remote: func(ctx context.Context, b backend.Backend) (any, error) {
+				return nil, b.RemoveMember(ctx, "acme", "member@example.com")
+			},
+			compare: true,
 		},
 		both("list members after remove", listMembers),
 		both("no organization chosen", func(ctx context.Context, b backend.Backend) (any, error) {
@@ -575,20 +620,18 @@ func TestAccessTokenBackendsAgree(t *testing.T) {
 		},
 		both("list another account's tokens", listDev),
 		{
-			name:  "revoke token",
-			local: listOwn.local,
+			name: "revoke token",
+			local: func(ctx context.Context, b backend.Backend) (any, error) {
+				return nil, b.RevokeAccessToken(ctx, adminEmail, "laptop")
+			},
 			remote: func(ctx context.Context, b backend.Backend) (any, error) {
-				return b.RevokeAccessToken(ctx, "", "laptop")
+				return nil, b.RevokeAccessToken(ctx, "dev@example.com", "a")
 			},
-			check: func(t *testing.T, v any) {
-				if k, ok := v.(service.AccessToken); ok && k.Status != "revoked" {
-					t.Errorf("revoked token = %+v", k)
-				}
-			},
+			compare: true,
 		},
 		afterRevoke,
 		both("revoke missing token", func(ctx context.Context, b backend.Backend) (any, error) {
-			return b.RevokeAccessToken(ctx, adminEmail, "missing")
+			return nil, b.RevokeAccessToken(ctx, adminEmail, "missing")
 		}),
 		both("missing account", func(ctx context.Context, b backend.Backend) (any, error) {
 			return b.ListAccessTokens(ctx, service.ListAccessTokensRequest{User: "nobody@example.com"})
@@ -613,7 +656,7 @@ func TestAccessTokenBackendsAgree(t *testing.T) {
 	if _, err := tokened.Logout(ctx); err == nil {
 		t.Error("logout with a token succeeded")
 	}
-	if _, err := tokened.RevokeAccessToken(ctx, "", "ci"); err != nil {
+	if err := tokened.RevokeAccessToken(ctx, "", "ci"); err != nil {
 		t.Fatalf("a token revokes itself: %v", err)
 	}
 	if _, err := tokened.Me(ctx); err == nil {
@@ -665,16 +708,14 @@ func TestSandboxKeyBackendsAgree(t *testing.T) {
 		},
 		both("list sandbox keys", listKeys),
 		{
-			name:  "revoke sandbox key",
-			local: listKeys,
+			name: "revoke sandbox key",
+			local: func(ctx context.Context, b backend.Backend) (any, error) {
+				return nil, b.RevokeSandboxKey(ctx, "acme", "laptop")
+			},
 			remote: func(ctx context.Context, b backend.Backend) (any, error) {
-				return b.RevokeSandboxKey(ctx, "acme", "agent")
+				return nil, b.RevokeSandboxKey(ctx, "acme", "agent")
 			},
-			check: func(t *testing.T, v any) {
-				if k, ok := v.(service.SandboxKey); ok && k.RevokedAt == nil {
-					t.Errorf("revoked key = %+v", k)
-				}
-			},
+			compare: true,
 		},
 		both("list sandbox keys after revoke", listKeys),
 		both("no organization chosen", func(ctx context.Context, b backend.Backend) (any, error) {
@@ -698,7 +739,7 @@ func TestSandboxKeyBackendsAgree(t *testing.T) {
 	if err != nil {
 		t.Fatalf("admin key creates a sandbox key: %v", err)
 	}
-	if _, err := keyed.RevokeSandboxKey(ctx, "", created.ID); err != nil {
+	if err := keyed.RevokeSandboxKey(ctx, "", created.ID); err != nil {
 		t.Errorf("admin key revokes a sandbox key: %v", err)
 	}
 }
@@ -770,14 +811,17 @@ func TestSandboxAndUsageBackendsAgree(t *testing.T) {
 			return b.Limits(ctx, "acme")
 		}),
 	})
-	if _, err := h.remote.DeleteSandbox(ctx, "sb-2", service.RegionScope{Org: "acme"}); err != nil {
-		t.Fatalf("delete sandbox: %v", err)
+	if err := h.local.DeleteSandbox(ctx, "sb-1", service.RegionScope{Org: "acme"}); err != nil {
+		t.Fatalf("delete sandbox locally: %v", err)
+	}
+	if err := h.remote.DeleteSandbox(ctx, "sb-2", service.RegionScope{Org: "acme"}); err != nil {
+		t.Fatalf("delete sandbox remotely: %v", err)
 	}
 	list, err := h.local.ListSandboxes(ctx, service.ListSandboxesRequest{Org: "acme"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(list.Data) != 1 || list.Data[0].ID != "sb-1" {
+	if len(list.Data) != 0 {
 		t.Errorf("after delete = %+v", list.Data)
 	}
 }
@@ -825,20 +869,16 @@ func TestSnapshotBackendsAgree(t *testing.T) {
 		{
 			name: "delete snapshots",
 			local: func(ctx context.Context, b backend.Backend) (any, error) {
-				return b.DeleteSnapshot(ctx, "ckpt-a", service.RegionScope{Org: "acme", Region: "eu-west"})
+				return nil, b.DeleteSnapshot(ctx, "ckpt-a", service.RegionScope{Org: "acme", Region: "eu-west"})
 			},
 			remote: func(ctx context.Context, b backend.Backend) (any, error) {
-				return b.DeleteSnapshot(ctx, "ckpt-b", service.RegionScope{Org: "acme", Region: "eu-west"})
+				return nil, b.DeleteSnapshot(ctx, "ckpt-b", service.RegionScope{Org: "acme", Region: "eu-west"})
 			},
-			check: func(t *testing.T, v any) {
-				if snapshot, ok := v.(service.Snapshot); !ok || snapshot.Region != "eu-west" {
-					t.Errorf("deleted snapshot = %+v", v)
-				}
-			},
+			compare: true,
 		},
 		both("list snapshots after delete", listSnapshots),
 		both("missing snapshot", func(ctx context.Context, b backend.Backend) (any, error) {
-			return b.DeleteSnapshot(ctx, "missing", service.RegionScope{Org: "acme", Region: "eu-west"})
+			return nil, b.DeleteSnapshot(ctx, "missing", service.RegionScope{Org: "acme", Region: "eu-west"})
 		}),
 	})
 }
@@ -938,17 +978,12 @@ func TestArchiveBackendsAgree(t *testing.T) {
 		{
 			name: "delete archives",
 			local: func(ctx context.Context, b backend.Backend) (any, error) {
-				return b.DeleteArchive(ctx, archiveIDs["sb-1"], service.RegionScope{Org: "acme"})
+				return nil, b.DeleteArchive(ctx, archiveIDs["sb-1"], service.RegionScope{Org: "acme"})
 			},
 			remote: func(ctx context.Context, b backend.Backend) (any, error) {
-				return b.DeleteArchive(ctx, archiveIDs["sb-2"], service.RegionScope{Org: "acme"})
+				return nil, b.DeleteArchive(ctx, archiveIDs["sb-2"], service.RegionScope{Org: "acme"})
 			},
-			check: func(t *testing.T, v any) {
-				archive, ok := v.(service.Snapshot)
-				if !ok || archive.Status != "active" || archive.Region != "eu-west" {
-					t.Errorf("deleted archive = %+v", v)
-				}
-			},
+			compare: true,
 		},
 		both("list archives after delete", listArchives),
 		both("missing archive", func(ctx context.Context, b backend.Backend) (any, error) {
@@ -1075,16 +1110,21 @@ func TestCustomerBackendsAgree(t *testing.T) {
 		{
 			name: "create an unused plan",
 			local: func(ctx context.Context, b backend.Backend) (any, error) {
+				if _, err := b.CreatePlan(ctx, service.CreatePlanRequest{Slug: "temp2"}); err != nil {
+					return nil, err
+				}
 				return b.CreatePlan(ctx, service.CreatePlanRequest{Slug: "temp"})
 			},
 			remote:  getTemp,
 			compare: true,
 		},
 		{
-			name:  "delete the unused plan",
-			local: getTemp,
+			name: "delete the unused plan",
+			local: func(ctx context.Context, b backend.Backend) (any, error) {
+				return nil, b.DeletePlan(ctx, "temp")
+			},
 			remote: func(ctx context.Context, b backend.Backend) (any, error) {
-				return b.DeletePlan(ctx, "temp")
+				return nil, b.DeletePlan(ctx, "temp2")
 			},
 			compare: true,
 		},
@@ -1095,7 +1135,7 @@ func TestCustomerBackendsAgree(t *testing.T) {
 			return b.ListOrganizations(ctx, service.ListOrganizationsRequest{Status: "active"})
 		}),
 		both("deleting a plan in use", func(ctx context.Context, b backend.Backend) (any, error) {
-			return b.DeletePlan(ctx, "pro")
+			return nil, b.DeletePlan(ctx, "pro")
 		}),
 	})
 }
@@ -1115,7 +1155,7 @@ func TestSetupLinkBackendsAgree(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	var first service.SetupLink
+	var first, second service.SetupLink
 	listLinks := func(ctx context.Context, b backend.Backend) (any, error) {
 		return b.ListSetupLinks(ctx, service.ListSetupLinksRequest{})
 	}
@@ -1130,9 +1170,11 @@ func TestSetupLinkBackendsAgree(t *testing.T) {
 				return v, err
 			},
 			remote: func(ctx context.Context, b backend.Backend) (any, error) {
-				return b.CreateSetupLink(ctx, service.CreateSetupLinkRequest{
+				v, err := b.CreateSetupLink(ctx, service.CreateSetupLinkRequest{
 					Plan: "free", Region: "eu-west", Note: "remote",
 				})
+				second = v
+				return v, err
 			},
 			check: func(t *testing.T, v any) {
 				link, ok := v.(service.SetupLink)
@@ -1144,20 +1186,18 @@ func TestSetupLinkBackendsAgree(t *testing.T) {
 		},
 		both("list onboarding links", listLinks),
 		{
-			name:  "revoke the local link",
-			local: listLinks,
+			name: "revoke onboarding links",
+			local: func(ctx context.Context, b backend.Backend) (any, error) {
+				return nil, b.RevokeSetupLink(ctx, first.ID)
+			},
 			remote: func(ctx context.Context, b backend.Backend) (any, error) {
-				return b.RevokeSetupLink(ctx, first.ID)
+				return nil, b.RevokeSetupLink(ctx, second.ID)
 			},
-			check: func(t *testing.T, v any) {
-				if link, ok := v.(service.SetupLink); ok && link.ID != first.ID {
-					t.Errorf("revoked = %+v, want %s", link, first.ID)
-				}
-			},
+			compare: true,
 		},
 		both("list onboarding links after revoke", listLinks),
 		both("revoke a missing link", func(ctx context.Context, b backend.Backend) (any, error) {
-			return b.RevokeSetupLink(ctx, "missing")
+			return nil, b.RevokeSetupLink(ctx, "missing")
 		}),
 	})
 }
@@ -1170,6 +1210,11 @@ func TestDNSProfileBackendsAgree(t *testing.T) {
 	h := newHarness(t, service.WithCloudflareURL(fake.URL))
 
 	create := func(ctx context.Context, b backend.Backend) (any, error) {
+		if _, err := b.CreateDNSProfile(ctx, service.CreateDNSProfileRequest{
+			Name: "cf-extra", Zone: "example.com", APIToken: token,
+		}); err != nil {
+			return nil, err
+		}
 		return b.CreateDNSProfile(ctx, service.CreateDNSProfileRequest{
 			Name: "cf-eu", Zone: "example.com", APIToken: token, ACMEEmail: "ops@example.com",
 		})
@@ -1221,10 +1266,10 @@ func TestDNSProfileBackendsAgree(t *testing.T) {
 		{
 			name: "delete a DNS profile",
 			local: func(ctx context.Context, b backend.Backend) (any, error) {
-				return b.GetDNSProfile(ctx, "cf-west")
+				return nil, b.DeleteDNSProfile(ctx, "cf-west")
 			},
 			remote: func(ctx context.Context, b backend.Backend) (any, error) {
-				return b.DeleteDNSProfile(ctx, "cf-west")
+				return nil, b.DeleteDNSProfile(ctx, "cf-extra")
 			},
 			compare: true,
 		},
@@ -1247,6 +1292,12 @@ func TestStorageProfileBackendsAgree(t *testing.T) {
 	h := newHarness(t)
 
 	create := func(ctx context.Context, b backend.Backend) (any, error) {
+		if _, err := b.CreateStorageProfile(ctx, service.CreateStorageProfileRequest{
+			Name: "backups-extra", Endpoint: fake.URL, Region: "us-east-1", Bucket: "assets",
+			AccessKeyID: fake.AccessKeyID, SecretAccessKey: secret,
+		}); err != nil {
+			return nil, err
+		}
 		return b.CreateStorageProfile(ctx, service.CreateStorageProfileRequest{
 			Name: "backups", Endpoint: fake.URL, Region: "us-east-1", Bucket: "assets",
 			AccessKeyID: fake.AccessKeyID, SecretAccessKey: secret,
@@ -1300,10 +1351,10 @@ func TestStorageProfileBackendsAgree(t *testing.T) {
 		{
 			name: "delete a storage profile",
 			local: func(ctx context.Context, b backend.Backend) (any, error) {
-				return b.GetStorageProfile(ctx, "backups-west")
+				return nil, b.DeleteStorageProfile(ctx, "backups-west")
 			},
 			remote: func(ctx context.Context, b backend.Backend) (any, error) {
-				return b.DeleteStorageProfile(ctx, "backups-west")
+				return nil, b.DeleteStorageProfile(ctx, "backups-extra")
 			},
 			compare: true,
 		},

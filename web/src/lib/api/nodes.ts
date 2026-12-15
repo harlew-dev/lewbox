@@ -5,8 +5,8 @@ export async function listNodes(filter: NodeListQuery = {}): Promise<NodeList> {
   return toPage(await request<PageBody<Node>>(`/v0/nodes${query(filter)}`))
 }
 
-export function removeNode(nodeRef: string, force: boolean): Promise<Node> {
-  return request<Node>(`/v0/nodes/${ref(nodeRef)}${query({ force: force ? 'true' : undefined })}`, {
+export function removeNode(nodeRef: string, force: boolean): Promise<void> {
+  return request<void>(`/v0/nodes/${ref(nodeRef)}${query({ force: force ? 'true' : undefined })}`, {
     method: 'DELETE',
   })
 }

@@ -13,6 +13,6 @@ export function updatePlan(planRef: string, input: PlanInput): Promise<Plan> {
   return request<Plan>(`/v0/plans/${ref(planRef)}`, { method: 'PATCH', body: input })
 }
 
-export function deletePlan(planRef: string): Promise<Plan> {
-  return request<Plan>(`/v0/plans/${ref(planRef)}`, { method: 'DELETE' })
+export function deletePlan(planRef: string): Promise<void> {
+  return request<void>(`/v0/plans/${ref(planRef)}`, { method: 'DELETE' })
 }

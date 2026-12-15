@@ -28,9 +28,9 @@ type RegionList struct {
 }
 
 // ListRegions returns the regions a caller may use. Instance admins get every
-// ready or degraded cluster; everyone else gets their organization's
-// subscribed regions, with the plan and limits there. A signed-in customer
-// with no organization chosen gets none.
+// ready or degraded cluster (after the named workspace is checked to exist);
+// everyone else gets their organization's subscribed regions, with the plan
+// and limits there. A signed-in customer with no workspace chosen gets none.
 func (s *Service) ListRegions(ctx context.Context, org string) (RegionList, error) {
 	p, err := requirePrincipal(ctx)
 	if err != nil {
@@ -41,6 +41,21 @@ func (s *Service) ListRegions(ctx context.Context, org string) (RegionList, erro
 		return RegionList{}, fmt.Errorf("list clusters: %w", err)
 	}
 	out := RegionList{Data: make([]Region, 0, len(rows))}
+	var scoped *db.Organization
+	if strings.TrimSpace(org) != "" {
+		c, err := s.orgFor(ctx, org, accessRead)
+		if err != nil {
+			return RegionList{}, err
+		}
+		if !p.InstanceAdmin {
+			scoped = &c.org
+		}
+	} else if !p.InstanceAdmin {
+		if p.Kind == "user" {
+			return out, nil
+		}
+		return RegionList{}, badRequest("choose a workspace")
+	}
 	if p.InstanceAdmin {
 		for _, row := range rows {
 			if regionReady(row.Status) {
@@ -49,15 +64,7 @@ func (s *Service) ListRegions(ctx context.Context, org string) (RegionList, erro
 		}
 		return out, nil
 	}
-
-	if strings.TrimSpace(org) == "" && p.Kind == "user" {
-		return out, nil
-	}
-	c, err := s.orgFor(ctx, org, accessRead)
-	if err != nil {
-		return RegionList{}, err
-	}
-	subs, err := s.subscriptionsByCluster(ctx, c.org.ID)
+	subs, err := s.subscriptionsByCluster(ctx, scoped.ID)
 	if err != nil {
 		return RegionList{}, err
 	}

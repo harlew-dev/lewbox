@@ -24,6 +24,6 @@ export function createAccessToken(input: {
   return request<NewAccessToken>('/v0/access-tokens', { method: 'POST', body })
 }
 
-export function revokeAccessToken(tokenRef: string): Promise<AccessToken> {
-  return request<AccessToken>(`/v0/access-tokens/${ref(tokenRef)}`, { method: 'DELETE' })
+export function revokeAccessToken(tokenRef: string): Promise<void> {
+  return request<void>(`/v0/access-tokens/${ref(tokenRef)}`, { method: 'DELETE' })
 }

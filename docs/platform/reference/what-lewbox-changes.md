@@ -1,6 +1,8 @@
 ---
 title: What Lewbox changes on a machine
 description: Every file, service and privileged command that lewbox install, node add, update and firewall enable touch on a node.
+order: 6
+section: Reference
 ---
 
 Lewbox runs privileged steps one at a time through `sudo`, and prints each one before running it. Secrets in those lines and in the installer's output are replaced with `******`. `lewbox install --dry-run` prints the steps without running them.

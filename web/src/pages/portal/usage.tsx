@@ -40,7 +40,7 @@ export function UsagePage() {
     String(defaultUsageDays),
   )
   const usage = useLoad(`usage:${org.slug}:${days}`, () =>
-    api.getUsage({ org: org.slug, from: daysAgo(Number(days)), granularity: 'day' }),
+    api.getUsage(org.slug, { from: daysAgo(Number(days)), granularity: 'day' }),
   )
   const limits = useLoad(`limits:${org.slug}`, () => api.getLimits(org.slug))
 

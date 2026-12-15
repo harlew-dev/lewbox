@@ -6,9 +6,7 @@ type SnapshotBody = PageBody<Snapshot> & {
   summary?: SnapshotList['summary']
 }
 
-// Without a region, every subscribed region.
-export async function listSnapshots(org: string, filter: SnapshotListQuery = {}): Promise<SnapshotList> {
-  const body = await request<SnapshotBody>(`/v0/snapshots${query(filter)}`, { org })
+function shape(body: SnapshotBody): SnapshotList {
   return {
     ...toPage(body),
     partial_nodes: body.partial_nodes ?? [],
@@ -16,9 +14,25 @@ export async function listSnapshots(org: string, filter: SnapshotListQuery = {})
   }
 }
 
-export function deleteSnapshot(org: string, snapshot: Pick<Snapshot, 'name' | 'region'>): Promise<Snapshot> {
-  return request<Snapshot>(`/v0/snapshots/${ref(snapshot.name)}${query({ region: snapshot.region })}`, {
+// Without a workspace, every workspace's snapshots through the
+// all-workspace route, for an instance admin.
+export async function listSnapshots(org: string, filter: SnapshotListQuery = {}): Promise<SnapshotList> {
+  if (org) {
+    return shape(
+      await request<SnapshotBody>(`/v0/organizations/${ref(org)}/snapshots${query(filter)}`),
+    )
+  }
+  return shape(await request<SnapshotBody>(`/v0/snapshots${query(filter)}`))
+}
+
+export function deleteSnapshot(org: string | undefined, snapshot: Pick<Snapshot, 'name' | 'region'>): Promise<void> {
+  if (org) {
+    return request<void>(
+      `/v0/organizations/${ref(org)}/snapshots/${ref(snapshot.name)}${query({ region: snapshot.region })}`,
+      { method: 'DELETE' },
+    )
+  }
+  return request<void>(`/v0/snapshots/${ref(snapshot.name)}${query({ region: snapshot.region })}`, {
     method: 'DELETE',
-    org,
   })
 }

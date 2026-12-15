@@ -10,7 +10,7 @@ import (
 	"github.com/harlew-dev/lewbox/internal/service"
 )
 
-// newSandboxCmd mirrors /v0/sandboxes.
+// newSandboxCmd mirrors /v0/organizations/{organization}/sandboxes.
 func newSandboxCmd(a *app) *cobra.Command {
 	sandbox := &cobra.Command{
 		Use:     "sandbox",
@@ -26,7 +26,7 @@ func newSandboxCmd(a *app) *cobra.Command {
 	list := &cobra.Command{
 		Use:     "list",
 		Aliases: []string{"ls"},
-		Short:   "List sandboxes (GET /v0/sandboxes)",
+		Short:   "List sandboxes (GET /v0/organizations/{organization}/sandboxes)",
 		Args:    usageArgs(cobra.NoArgs),
 		RunE: a.call(func(ctx context.Context, b backend.Backend, _ []string) (any, error) {
 			org := a.org
@@ -51,7 +51,7 @@ func newSandboxCmd(a *app) *cobra.Command {
 	var stopRegion string
 	stop := &cobra.Command{
 		Use:   "stop <id>",
-		Short: "Stop a sandbox (POST /v0/sandboxes/{sandbox}/stop)",
+		Short: "Stop a sandbox (POST /v0/organizations/{organization}/sandboxes/{sandbox}/stop)",
 		Args:  usageArgs(cobra.ExactArgs(1)),
 		RunE: a.call(func(ctx context.Context, b backend.Backend, args []string) (any, error) {
 			return b.StopSandbox(ctx, args[0], service.RegionScope{Region: stopRegion, Org: a.org})
@@ -63,13 +63,13 @@ func newSandboxCmd(a *app) *cobra.Command {
 	remove := &cobra.Command{
 		Use:     "delete <id>",
 		Aliases: []string{"rm"},
-		Short:   "Delete a sandbox (DELETE /v0/sandboxes/{sandbox})",
+		Short:   "Delete a sandbox (DELETE /v0/organizations/{organization}/sandboxes/{sandbox})",
 		Args:    usageArgs(cobra.ExactArgs(1)),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := a.confirm(fmt.Sprintf("Delete sandbox %q?", args[0])); err != nil {
 				return err
 			}
-			return a.call(func(ctx context.Context, b backend.Backend, args []string) (any, error) {
+			return a.callDelete("Deleted", "sandbox", func(ctx context.Context, b backend.Backend, args []string) error {
 				return b.DeleteSandbox(ctx, args[0], service.RegionScope{Region: deleteRegion, Org: a.org})
 			})(cmd, args)
 		},
@@ -80,13 +80,13 @@ func newSandboxCmd(a *app) *cobra.Command {
 	return sandbox
 }
 
-// newUsageCmd mirrors /v0/usage.
+// newUsageCmd mirrors /v0/organizations/{organization}/usage.
 func newUsageCmd(a *app) *cobra.Command {
 	var from, to string
 	var hourly bool
 	cmd := &cobra.Command{
 		Use:   "usage",
-		Short: "Show metered usage (GET /v0/usage)",
+		Short: "Show metered usage (GET /v0/organizations/{organization}/usage)",
 		Args:  usageArgs(cobra.NoArgs),
 		RunE: a.call(func(ctx context.Context, b backend.Backend, _ []string) (any, error) {
 			granularity := ""
@@ -102,11 +102,11 @@ func newUsageCmd(a *app) *cobra.Command {
 	return cmd
 }
 
-// newLimitsCmd mirrors /v0/limits.
+// newLimitsCmd mirrors /v0/organizations/{organization}/limits.
 func newLimitsCmd(a *app) *cobra.Command {
 	return &cobra.Command{
 		Use:   "limits",
-		Short: "Show limits and live use (GET /v0/limits)",
+		Short: "Show limits and live use (GET /v0/organizations/{organization}/limits)",
 		Args:  usageArgs(cobra.NoArgs),
 		RunE: a.call(func(ctx context.Context, b backend.Backend, _ []string) (any, error) {
 			return b.Limits(ctx, a.org)

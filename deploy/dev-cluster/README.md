@@ -69,7 +69,7 @@ From the host you can also use the orchestrator directly: `lewbox login http://1
 - plan `dev` (8 sandboxes, 8 vCPUs, 8 GB), workspace "Acme Dev" (`acme-dev`) owned by the customer and subscribed to `lab`;
 - sandbox key `seed`, sandboxes `seed-api`, `seed-worker`, `seed-runner` (running) and `seed-idle` (stopped), and snapshot `seed-snapshot`.
 
-It prints the console URLs (`/` and `/admin`), both logins, and `SB_API_URL` / `SB_API_TOKEN` exports. The key's token is shown once, so it is saved in `.cache/seed.env` (0600). Running it again reuses everything that exists and only creates what is missing. The bootstrap admin (`admin@lewbox.dev`) and its settings are left unchanged. If key `seed` exists but `.cache/seed.env` was deleted, revoke the key in the console (or with `DELETE /v0/sandbox-keys/seed` and the `Lewbox-Organization: acme-dev` header) and run `./dev.sh seed` again.
+It prints the console URLs (`/` and `/admin`), both logins, and `SB_API_URL` / `SB_API_TOKEN` exports. The key's token is shown once, so it is saved in `.cache/seed.env` (0600). Running it again reuses everything that exists and only creates what is missing. The bootstrap admin (`admin@lewbox.dev`) and its settings are left unchanged. If key `seed` exists but `.cache/seed.env` was deleted, revoke the key in the console (or with `DELETE /v0/organizations/acme-dev/sandbox-keys/seed`) and run `./dev.sh seed` again.
 
 ## End-to-end test
 

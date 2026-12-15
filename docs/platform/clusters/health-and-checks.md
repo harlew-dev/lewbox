@@ -1,6 +1,8 @@
 ---
 title: Health and checks
 description: The checks Lewbox runs on every cluster, what each status means, and how to fix a failure.
+order: 5
+section: Clusters
 ---
 
 Lewbox checks each cluster when you register it, whenever you run `lewbox cluster check`, and every minute in the background. Each run updates the cluster's status, its version, and its node list.
@@ -50,7 +52,7 @@ Every check also syncs the node list from AerolVM. New members appear, and each 
 
 ## History and uptime
 
-Every check keeps a sample of the cluster's status and each node's capacity, and Lewbox deletes samples older than 31 days. The console and the CLI show a 30-day bar from them. A day with no samples is "no data", not downtime: a stopped orchestrator says nothing about the cluster. The same daily pass deletes expired sessions and metered usage older than 400 days, the longest range `GET /v0/usage` accepts.
+Every check keeps a sample of the cluster's status and each node's capacity, and Lewbox deletes samples older than 31 days. The console and the CLI show a 30-day bar from them. A day with no samples is "no data", not downtime: a stopped orchestrator says nothing about the cluster. The same daily pass deletes expired sessions and metered usage older than 400 days, the longest range `GET /v0/usage` (or a workspace's `GET /v0/organizations/{organization}/usage`) accepts.
 
 ```bash
 lewbox cluster health eu-west --days 30    # a bar per day, then the percentage

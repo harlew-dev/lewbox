@@ -46,8 +46,12 @@ func (h StorageProfiles) Update(w http.ResponseWriter, r *http.Request) {
 
 // Destroy removes a storage profile no cluster uses.
 func (h StorageProfiles) Destroy(w http.ResponseWriter, r *http.Request) {
-	resp, err := h.svc.DeleteStorageProfile(r.Context(), r.PathValue("storage_profile"))
-	h.respond(w, http.StatusOK, resp, err)
+	_, err := h.svc.DeleteStorageProfile(r.Context(), r.PathValue("storage_profile"))
+	if err != nil {
+		h.respond(w, 0, nil, err)
+		return
+	}
+	writeNoContent(w)
 }
 
 // Check tests a storage profile's bucket and key now.

@@ -13,14 +13,14 @@ export function createUser(input: {
   return request<User>('/v0/users', { method: 'POST', body: input })
 }
 
-export function setUserDisabled(userRef: string, disabled: boolean): Promise<User> {
-  return request<User>(`/v0/users/${ref(userRef)}/suspension`, {
+export function setUserDisabled(userRef: string, disabled: boolean): Promise<void> {
+  return request<void>(`/v0/users/${ref(userRef)}/suspension`, {
     method: disabled ? 'POST' : 'DELETE',
   })
 }
 
-export function removeUser(userRef: string): Promise<User> {
-  return request<User>(`/v0/users/${ref(userRef)}`, { method: 'DELETE' })
+export function removeUser(userRef: string): Promise<void> {
+  return request<void>(`/v0/users/${ref(userRef)}`, { method: 'DELETE' })
 }
 
 // Changing a password needs the caller's own current password as fresh proof.

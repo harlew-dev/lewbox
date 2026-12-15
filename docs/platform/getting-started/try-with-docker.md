@@ -1,6 +1,8 @@
 ---
 title: Try it with Docker
 description: Run an orchestrator and a real multi-node AerolVM cluster on one Linux host, with each node in its own container.
+order: 4
+section: Get started
 ---
 
 No spare servers? The dev cluster gives you an orchestrator and two (or three) "machines" in Docker. Each machine is a container with systemd and its **own** Docker engine, so `lewbox install` runs AerolVM's real installer inside it, exactly as on a server, and sandboxes stay inside their node.

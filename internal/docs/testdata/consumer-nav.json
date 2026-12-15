@@ -1,0 +1,60 @@
+{
+  "groups": [
+    {
+      "title": "Get started",
+      "items": [
+        {
+          "title": "Quickstart",
+          "path": "getting-started/quickstart"
+        },
+        {
+          "title": "Workspaces and members",
+          "path": "getting-started/workspaces"
+        }
+      ]
+    },
+    {
+      "title": "Sandboxes",
+      "items": [
+        {
+          "title": "Sandbox API keys",
+          "path": "sandboxes/api-keys"
+        },
+        {
+          "title": "AerolVM SDK",
+          "path": "sandboxes/aerolvm-sdk"
+        },
+        {
+          "title": "E2B SDK",
+          "path": "sandboxes/e2b"
+        },
+        {
+          "title": "Sandboxes and snapshots",
+          "path": "sandboxes/sandboxes-and-snapshots"
+        },
+        {
+          "title": "Archived sandboxes",
+          "path": "sandboxes/archived-sandboxes"
+        }
+      ]
+    },
+    {
+      "title": "Usage",
+      "items": [
+        {
+          "title": "Usage and limits",
+          "path": "usage/usage-and-limits"
+        }
+      ]
+    },
+    {
+      "title": "Reference",
+      "items": [
+        {
+          "title": "Management API",
+          "path": "reference/management-api"
+        }
+      ]
+    }
+  ]
+}

@@ -1,6 +1,8 @@
 ---
 title: Customers, plans and limits
 description: Let people sign up and create workspaces, give each workspace a plan in the region you choose, and control approvals, suspension and limits.
+order: 5
+section: Accounts
 ---
 
 An operator can resell an instance. When sign-up is open, anyone can create an account and then a workspace of their own. A workspace is in at most one region, and a customer can use that region only while you have given it a plan there.

@@ -10,10 +10,11 @@ import (
 	"github.com/harlew-dev/lewbox/internal/httpapi"
 )
 
-func testDocs(t *testing.T, readme, page string) *docs.Site {
+func testDocs(t *testing.T, nav, page string) *docs.Site {
 	t.Helper()
 	site, err := docs.Load(fstest.MapFS{
-		"README.md": {Data: []byte(readme)},
+		"_nav.md":   {Data: []byte(nav)},
+		"README.md": {Data: []byte("---\ntitle: Home\n---\n\nWelcome.\n")},
 		"guide.md":  {Data: []byte(page)},
 	})
 	if err != nil {
@@ -25,7 +26,7 @@ func testDocs(t *testing.T, readme, page string) *docs.Site {
 func testConsumerDocs(t *testing.T) *docs.Site {
 	t.Helper()
 	return testDocs(t,
-		"---\ntitle: Home\n---\n\n## Get started\n\n| | |\n|---|---|\n| [Quickstart](guide.md) | Start here |\n",
+		"# Docs\n\n## Get started\n- [Quickstart](guide.md)\n",
 		"---\ntitle: Quickstart\n---\n\nHello. See the [platform book](../platform/README.md).\n",
 	)
 }
@@ -33,7 +34,7 @@ func testConsumerDocs(t *testing.T) *docs.Site {
 func testPlatformDocs(t *testing.T) *docs.Site {
 	t.Helper()
 	return testDocs(t,
-		"---\ntitle: Platform\n---\n\n## Install\n\n| | |\n|---|---|\n| [Install](guide.md) | Set up a node |\n",
+		"# Platform\n\n## Install\n- [Install](guide.md)\n",
 		"---\ntitle: Install\n---\n\nInstall. See the [customer book](../consumer/README.md).\n",
 	)
 }

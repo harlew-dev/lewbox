@@ -1,6 +1,8 @@
 ---
 title: Organizations and API keys
 description: Group accounts into organizations with roles, and give an organization's backend an API key.
+order: 4
+section: Accounts
 ---
 
 An **organization** is one business using Lewbox. It has **members** (Lewbox accounts, each with a role) and **API keys** (`lba_…`) that its own backend uses to call the Lewbox API. Instance admins create organizations; their owners and admins run them.
@@ -27,7 +29,7 @@ lewbox org use acme
 lewbox member list            # now means --org acme
 ```
 
-Over HTTP, send its slug or ID in the `Lewbox-Organization` header. An API key always acts for its own organization and needs neither.
+Over HTTP, put its slug or ID in the path: `/v0/organizations/<slug-or-id>/…`. An API key acts only for its own organization, so its own workspace path always works.
 
 ## Members and roles
 
@@ -68,7 +70,7 @@ Creating a key also asks for your own current password, to confirm it's you: the
 Use it as a bearer token, or sign the CLI in with it:
 
 ```bash
-curl -H "Authorization: Bearer $LEWBOX_KEY" https://lewbox.example.com/v0/organization
+curl -H "Authorization: Bearer $LEWBOX_KEY" https://lewbox.example.com/v0/organizations/acmes/acme
 printf '%s\n' "$LEWBOX_KEY" | lewbox login https://lewbox.example.com --token
 ```
 

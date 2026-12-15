@@ -1,6 +1,8 @@
 ---
 title: AerolVM SDK
 description: Create, use and destroy sandboxes in your region from TypeScript or Python.
+order: 2
+section: Sandboxes
 ---
 
 The AerolVM SDK talks to your region's API directly. It reads `SB_API_URL` and `SB_API_TOKEN`, so export a [sandbox API key](api-keys.md) first.

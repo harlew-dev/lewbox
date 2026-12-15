@@ -1,6 +1,8 @@
 ---
 title: Workspaces and members
 description: Switch workspaces, understand the four roles, and change workspace settings.
+order: 2
+section: Get started
 ---
 
 A workspace is shared by its members and has exactly one region. Everyone in it sees the same sandboxes, snapshots, keys and usage.

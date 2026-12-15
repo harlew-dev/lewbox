@@ -1,6 +1,8 @@
 ---
 title: Run in production
 description: Keep the orchestrator running as a systemd service behind TLS, and back up what matters.
+order: 5
+section: Set up
 ---
 
 `lewbox serve` is one process with no dependencies, so production is mostly about keeping it running, putting TLS in front of it, and backing it up.

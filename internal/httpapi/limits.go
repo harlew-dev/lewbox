@@ -7,6 +7,11 @@ type Limits struct{ *server }
 
 // Show returns the limits report.
 func (h Limits) Show(w http.ResponseWriter, r *http.Request) {
-	resp, err := h.svc.Limits(r.Context(), r.Header.Get(OrganizationHeader))
+	org, err := workspaceOrganization(r)
+	if err != nil {
+		h.respond(w, 0, nil, err)
+		return
+	}
+	resp, err := h.svc.Limits(r.Context(), org)
 	h.respond(w, http.StatusOK, resp, err)
 }

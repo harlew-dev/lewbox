@@ -1,6 +1,8 @@
 ---
 title: Incident response
 description: Detect, contain, rotate secrets, restore from backup, and notify after a Lewbox incident.
+order: 5
+section: Operations
 ---
 
 This is the runbook for the person on call: a leaked credential, a taken-over account, a compromised orchestrator, a bad deploy or an outage. It uses only commands Lewbox has; where a step is not built, it says so.

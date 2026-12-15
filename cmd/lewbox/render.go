@@ -109,6 +109,13 @@ func renderAt(w io.Writer, v any, now time.Time) error {
 	}
 }
 
+// renderDelete prints the one-line confirmation after a delete, remove or
+// revoke command, built from the argument the user typed.
+func renderDelete(w io.Writer, verb, noun, ref string) error {
+	_, err := fmt.Fprintf(w, "%s %s %s.\n", verb, noun, ref)
+	return err
+}
+
 // renderNodes prints a node table.
 func renderNodes(w io.Writer, nodes []service.Node) error {
 	tw := newTable(w)

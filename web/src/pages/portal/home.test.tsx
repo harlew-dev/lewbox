@@ -64,16 +64,16 @@ describe('HomePage', () => {
       await screen.findByText('Your workspace doesn’t have a region yet. Your provider will enable one.'),
     ).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Get started' })).toBeNull()
-    expect(calls.some((call) => call.url.startsWith('/v0/sandbox-keys'))).toBe(false)
+    expect(calls.some((call) => call.url.startsWith('/v0/organizations/acme/sandbox-keys'))).toBe(false)
   })
 
   it('shows 30 days of usage and each region’s limits once a sandbox has run', async () => {
     const calls = stubAPI(
       {
         'GET /v0/organizations/acme': () => json(200, acme),
-        'GET /v0/usage': () => json(200, usage),
-        'GET /v0/sandboxes': () => json(200, { data: [sandbox] }),
-        'GET /v0/limits': () => json(200, limits),
+        'GET /v0/organizations/acme/usage': () => json(200, usage),
+        'GET /v0/organizations/acme/sandboxes': () => json(200, { data: [sandbox] }),
+        'GET /v0/organizations/acme/limits': () => json(200, limits),
       },
       customerUser,
       [acmeMembership],
@@ -94,7 +94,7 @@ describe('HomePage', () => {
     expect(screen.getByText('Sandbox-hours (30 days)')).toBeInTheDocument()
     expect(screen.getByText('3.3')).toBeInTheDocument()
     expect(screen.queryByText(/credits/i)).toBeNull()
-    expect(calls.find((call) => call.url.startsWith('/v0/usage'))?.url).toContain(
+    expect(calls.find((call) => call.url.startsWith('/v0/organizations/acme/usage'))?.url).toContain(
       `from=${encodeURIComponent(daysAgo(90))}`,
     )
   })
@@ -103,9 +103,9 @@ describe('HomePage', () => {
     stubAPI(
       {
         'GET /v0/organizations/acme': () => json(200, acme),
-        'GET /v0/usage': () => json(200, { ...usage, data: [bucket(daysAgo(60), 4)] }),
-        'GET /v0/sandboxes': () => json(200, { data: [] }),
-        'GET /v0/limits': () => json(200, limits),
+        'GET /v0/organizations/acme/usage': () => json(200, { ...usage, data: [bucket(daysAgo(60), 4)] }),
+        'GET /v0/organizations/acme/sandboxes': () => json(200, { data: [] }),
+        'GET /v0/organizations/acme/limits': () => json(200, limits),
       },
       customerUser,
       [acmeMembership],
@@ -120,8 +120,8 @@ describe('HomePage', () => {
     stubAPI(
       {
         'GET /v0/organizations/acme': () => json(200, acme),
-        'GET /v0/usage': () => json(500, { error: { code: 'internal', message: 'usage is down' } }),
-        'GET /v0/sandboxes': () => json(200, { data: [] }),
+        'GET /v0/organizations/acme/usage': () => json(500, { error: { code: 'internal', message: 'usage is down' } }),
+        'GET /v0/organizations/acme/sandboxes': () => json(200, { data: [] }),
       },
       customerUser,
       [acmeMembership],
@@ -136,10 +136,10 @@ describe('HomePage', () => {
     stubAPI(
       {
         'GET /v0/organizations/acme': () => json(200, { ...acme, role: 'viewer' }),
-        'GET /v0/usage': () => json(200, noUsage),
-        'GET /v0/sandboxes': () => json(200, { data: [] }),
-        'GET /v0/sandbox-keys': () => json(200, { data: [] }),
-        'GET /v0/regions': () => json(200, { data: [] }),
+        'GET /v0/organizations/acme/usage': () => json(200, noUsage),
+        'GET /v0/organizations/acme/sandboxes': () => json(200, { data: [] }),
+        'GET /v0/organizations/acme/sandbox-keys': () => json(200, { data: [] }),
+        'GET /v0/organizations/acme/regions': () => json(200, { data: [] }),
       },
       customerUser,
       [{ ...acmeMembership, role: 'viewer' }],
@@ -155,10 +155,10 @@ describe('HomePage', () => {
     stubAPI(
       {
         'GET /v0/organizations/acme': () => json(200, { ...acme, status: 'pending' }),
-        'GET /v0/usage': () => json(200, noUsage),
-        'GET /v0/sandboxes': () => json(200, { data: [] }),
-        'GET /v0/sandbox-keys': () => json(200, { data: [] }),
-        'GET /v0/regions': () => json(200, { data: [] }),
+        'GET /v0/organizations/acme/usage': () => json(200, noUsage),
+        'GET /v0/organizations/acme/sandboxes': () => json(200, { data: [] }),
+        'GET /v0/organizations/acme/sandbox-keys': () => json(200, { data: [] }),
+        'GET /v0/organizations/acme/regions': () => json(200, { data: [] }),
       },
       customerUser,
       [{ ...acmeMembership, status: 'pending' }],

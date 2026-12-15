@@ -1,6 +1,8 @@
 ---
 title: Audit trail
 description: Every change Lewbox makes, who made it, what changed and from where, and how long it is kept.
+order: 2
+section: Operations
 ---
 
 Lewbox records every state change made through the service in an audit trail: accounts, passwords, access tokens, organization API keys and sandbox keys, setup links, workspaces, members, plans, instance settings, clusters, nodes, DNS and storage profiles, subscriptions, and customer sandbox, snapshot and archive actions. A refused change records nothing. The trail is written in the same database transaction as the change, so a change that fails leaves no event, and an event that cannot be written rolls the change back.

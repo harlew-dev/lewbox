@@ -1,6 +1,8 @@
 ---
 title: Run on Windows (WSL2)
 description: Run the orchestrator and a one-machine AerolVM cluster inside WSL 2 on Windows 11, with Docker or Firecracker.
+order: 6
+section: Set up
 ---
 
 Lewbox runs inside WSL 2 like on any Linux machine, with a few settings first. It suits one machine: the orchestrator and a one-node cluster, for development or a small lab.

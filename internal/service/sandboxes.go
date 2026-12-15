@@ -69,7 +69,8 @@ var sandboxSorts = mergeSorts(
 )
 
 // RegionScope picks the region and the workspace a fleet-capable route acts
-// on. An empty Org is the whole fleet of an instance admin.
+// on. An empty Org is the whole fleet of an instance admin; anyone else is
+// asked to choose a workspace.
 type RegionScope struct {
 	Region string `json:"region"`
 	Org    string `json:"org"`

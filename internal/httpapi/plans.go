@@ -45,6 +45,10 @@ func (h Plans) Update(w http.ResponseWriter, r *http.Request) {
 
 // Destroy removes a plan that no subscription uses.
 func (h Plans) Destroy(w http.ResponseWriter, r *http.Request) {
-	resp, err := h.svc.DeletePlan(r.Context(), r.PathValue("plan"))
-	h.respond(w, http.StatusOK, resp, err)
+	_, err := h.svc.DeletePlan(r.Context(), r.PathValue("plan"))
+	if err != nil {
+		h.respond(w, 0, nil, err)
+		return
+	}
+	writeNoContent(w)
 }

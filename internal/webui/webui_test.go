@@ -207,9 +207,11 @@ func TestMissingAssetIs404(t *testing.T) {
 // book's links, escaped, for readers that don't run the console.
 func TestDocsPagesWithoutJavaScript(t *testing.T) {
 	books := fstest.MapFS{
-		"consumer/README.md":             {Data: []byte("# Docs\n\n## Start\n\n| Page | |\n|---|---|\n| [Hello](hello.md) | hi |\n")},
+		"consumer/README.md":             {Data: []byte("# Docs\n\nWelcome.\n")},
+		"consumer/_nav.md":               {Data: []byte("# Docs\n\n## Start\n- [Hello](hello.md)\n")},
 		"consumer/hello.md":              {Data: []byte("---\ntitle: Hello\ndescription: Say hello\n---\n\nUse `lewbox`.\n")},
-		"platform/README.md":             {Data: []byte("# Platform\n\n## Setup\n\n| Page | |\n|---|---|\n| [Requirements](setup/requirements.md) | needs |\n")},
+		"platform/README.md":             {Data: []byte("# Platform\n\nWelcome.\n")},
+		"platform/_nav.md":               {Data: []byte("# Platform\n\n## Setup\n- [Requirements](setup/requirements.md)\n")},
 		"platform/setup/requirements.md": {Data: []byte("---\ntitle: Requirements <script>\ndescription: What a node \"needs\"\n---\n\nA <b>Linux</b> machine & KVM.\n")},
 	}
 	consumer, platform, err := docs.LoadBooks(books)

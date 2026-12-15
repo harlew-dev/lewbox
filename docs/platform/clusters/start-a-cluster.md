@@ -1,6 +1,8 @@
 ---
 title: Start a cluster
 description: Turn a Linux machine into the first node of a new AerolVM cluster and register it with Lewbox, in two commands.
+order: 1
+section: Clusters
 ---
 
 On the machine that will be the cluster's first node, you run `lewbox install` and then `lewbox node add`. Later machines [join it](add-nodes.md) with one command each.

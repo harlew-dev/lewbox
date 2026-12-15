@@ -38,8 +38,8 @@ describe('UsagePage', () => {
     const calls = stubAPI(
       {
         'GET /v0/organizations/acme': () => json(200, acme),
-        'GET /v0/usage': () => json(200, usage),
-        'GET /v0/limits': () => json(200, limits),
+        'GET /v0/organizations/acme/usage': () => json(200, usage),
+        'GET /v0/organizations/acme/limits': () => json(200, limits),
       },
       customerUser,
       [acmeMembership],
@@ -53,15 +53,15 @@ describe('UsagePage', () => {
     expect(screen.getByText('1 · Unlimited')).toBeInTheDocument()
     expect(screen.getByText('1 GB of 4 GB')).toBeInTheDocument()
     expect(screen.queryByText('eu-west')).toBeNull()
-    expect(calls.find((call) => call.url.startsWith('/v0/usage'))?.url).toContain(`from=${encodeURIComponent(daysAgo(30))}`)
+    expect(calls.find((call) => call.url.startsWith('/v0/organizations/acme/usage'))?.url).toContain(`from=${encodeURIComponent(daysAgo(30))}`)
   })
 
   it('restores the range from the URL and requests it', async () => {
     const calls = stubAPI(
       {
         'GET /v0/organizations/acme': () => json(200, acme),
-        'GET /v0/usage': () => json(200, usage),
-        'GET /v0/limits': () => json(200, limits),
+        'GET /v0/organizations/acme/usage': () => json(200, usage),
+        'GET /v0/organizations/acme/limits': () => json(200, limits),
       },
       customerUser,
       [acmeMembership],
@@ -69,13 +69,13 @@ describe('UsagePage', () => {
     renderApp('/usage?days=7')
 
     await waitFor(() => {
-      const requests = calls.filter((call) => call.url.startsWith('/v0/usage'))
+      const requests = calls.filter((call) => call.url.startsWith('/v0/organizations/acme/usage'))
       expect(requests.at(-1)?.url).toContain(`from=${encodeURIComponent(daysAgo(7))}`)
     })
 
     await choose('Range', 'Last 90 days')
     await waitFor(() => {
-      const requests = calls.filter((call) => call.url.startsWith('/v0/usage'))
+      const requests = calls.filter((call) => call.url.startsWith('/v0/organizations/acme/usage'))
       expect(requests.at(-1)?.url).toContain(`from=${encodeURIComponent(daysAgo(90))}`)
     })
   })

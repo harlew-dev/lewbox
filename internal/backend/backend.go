@@ -18,13 +18,14 @@ type Backend interface {
 
 	CreateAccessToken(ctx context.Context, req service.CreateAccessTokenRequest) (service.NewAccessToken, error)
 	ListAccessTokens(ctx context.Context, req service.ListAccessTokensRequest) (service.AccessTokenList, error)
-	RevokeAccessToken(ctx context.Context, user, ref string) (service.AccessToken, error)
+	RevokeAccessToken(ctx context.Context, user, ref string) error
 
 	CreateUser(ctx context.Context, req service.CreateUserRequest) (service.User, error)
 	ListUsers(ctx context.Context, req service.ListUsersRequest) (service.UserList, error)
 	GetUser(ctx context.Context, ref string) (service.User, error)
-	RemoveUser(ctx context.Context, ref string) (service.User, error)
-	SetUserDisabled(ctx context.Context, ref string, disabled bool) (service.User, error)
+	RemoveUser(ctx context.Context, ref string) error
+	DisableUser(ctx context.Context, ref string) (service.User, error)
+	EnableUser(ctx context.Context, ref string) error
 	SetPassword(ctx context.Context, ref string, req service.SetPasswordRequest) (service.User, error)
 
 	ListEvents(ctx context.Context, req service.ListEventsRequest) (service.EventList, error)
@@ -37,7 +38,7 @@ type Backend interface {
 	ClusterHealth(ctx context.Context, ref string, days int) (service.ClusterHealth, error)
 	ClusterMetrics(ctx context.Context, ref, rng string) (service.ClusterMetrics, error)
 	Overview(ctx context.Context) (service.Overview, error)
-	RemoveCluster(ctx context.Context, ref string, force bool) (service.Cluster, error)
+	RemoveCluster(ctx context.Context, ref string, force bool) error
 	ResolveCluster(ctx context.Context, ref string) (service.Cluster, error)
 	CreateJoinToken(ctx context.Context, ref string, req service.JoinTokenRequest) (service.JoinToken, error)
 	ClusterNodeSettings(ctx context.Context, ref string) (service.NodeSettings, error)
@@ -52,10 +53,11 @@ type Backend interface {
 	AddNode(ctx context.Context, req service.AddNodeRequest) (service.Node, error)
 	ListNodes(ctx context.Context, req service.ListNodesRequest) (service.NodeList, error)
 	GetNode(ctx context.Context, ref string) (service.Node, error)
-	RemoveNode(ctx context.Context, ref string, req service.RemoveNodeRequest) (service.Node, error)
+	RemoveNode(ctx context.Context, ref string, req service.RemoveNodeRequest) error
 	ReportNodeSettings(ctx context.Context, ref string, req service.ReportNodeSettingsRequest) (service.Node, error)
 
-	// org is an organization ID or slug; "" means an admin key's own.
+	// org is an organization ID or slug; "" uses the all-workspace route
+	// where one exists, or asks the caller to choose a workspace.
 	ListOrganizations(ctx context.Context, req service.ListOrganizationsRequest) (service.OrganizationList, error)
 	CreateOrganization(ctx context.Context, req service.CreateOrganizationRequest) (service.Organization, error)
 	GetOrganization(ctx context.Context, ref string) (service.Organization, error)
@@ -66,18 +68,18 @@ type Backend interface {
 	UpdateSettings(ctx context.Context, req service.UpdateSettingsRequest) (service.Settings, error)
 	CreateSetupLink(ctx context.Context, req service.CreateSetupLinkRequest) (service.SetupLink, error)
 	ListSetupLinks(ctx context.Context, req service.ListSetupLinksRequest) (service.SetupLinkList, error)
-	RevokeSetupLink(ctx context.Context, id string) (service.SetupLink, error)
+	RevokeSetupLink(ctx context.Context, id string) error
 	ListPlans(ctx context.Context) (service.PlanList, error)
 	GetPlan(ctx context.Context, ref string) (service.Plan, error)
 	CreatePlan(ctx context.Context, req service.CreatePlanRequest) (service.Plan, error)
 	UpdatePlan(ctx context.Context, ref string, req service.UpdatePlanRequest) (service.Plan, error)
-	DeletePlan(ctx context.Context, ref string) (service.Plan, error)
+	DeletePlan(ctx context.Context, ref string) error
 
 	ListDNSProfiles(ctx context.Context) (service.DNSProfileList, error)
 	GetDNSProfile(ctx context.Context, ref string) (service.DNSProfile, error)
 	CreateDNSProfile(ctx context.Context, req service.CreateDNSProfileRequest) (service.DNSProfile, error)
 	UpdateDNSProfile(ctx context.Context, ref string, req service.UpdateDNSProfileRequest) (service.DNSProfile, error)
-	DeleteDNSProfile(ctx context.Context, ref string) (service.DNSProfile, error)
+	DeleteDNSProfile(ctx context.Context, ref string) error
 	TestDNSProfile(ctx context.Context, ref string) (service.DNSProfile, error)
 	DNSProfileCredentials(ctx context.Context, ref string) (service.DNSProfileCredentials, error)
 
@@ -85,35 +87,35 @@ type Backend interface {
 	GetStorageProfile(ctx context.Context, ref string) (service.StorageProfile, error)
 	CreateStorageProfile(ctx context.Context, req service.CreateStorageProfileRequest) (service.StorageProfile, error)
 	UpdateStorageProfile(ctx context.Context, ref string, req service.UpdateStorageProfileRequest) (service.StorageProfile, error)
-	DeleteStorageProfile(ctx context.Context, ref string) (service.StorageProfile, error)
+	DeleteStorageProfile(ctx context.Context, ref string) error
 	TestStorageProfile(ctx context.Context, ref string) (service.StorageProfile, error)
 	StorageProfileCredentials(ctx context.Context, ref string) (service.StorageProfileCredentials, error)
 
 	ListSubscriptions(ctx context.Context, org string) (service.SubscriptionList, error)
 	SetSubscription(ctx context.Context, org, region string, req service.SetSubscriptionRequest) (service.Subscription, error)
-	DeleteSubscription(ctx context.Context, org, region string, force bool) (service.Subscription, error)
+	DeleteSubscription(ctx context.Context, org, region string, force bool) error
 
 	ListMembers(ctx context.Context, req service.ListMembersRequest) (service.MemberList, error)
 	AddMember(ctx context.Context, org string, req service.AddMemberRequest) (service.Member, error)
 	SetMemberRole(ctx context.Context, org, ref string, req service.SetMemberRoleRequest) (service.Member, error)
-	RemoveMember(ctx context.Context, org, ref string) (service.Member, error)
+	RemoveMember(ctx context.Context, org, ref string) error
 
 	ListAdminKeys(ctx context.Context, req service.ListAdminKeysRequest) (service.AdminKeyList, error)
 	CreateAdminKey(ctx context.Context, org string, req service.CreateAdminKeyRequest) (service.NewAdminKey, error)
-	RevokeAdminKey(ctx context.Context, org, ref string) (service.AdminKey, error)
+	RevokeAdminKey(ctx context.Context, org, ref string) error
 
 	ListSandboxKeys(ctx context.Context, req service.ListSandboxKeysRequest) (service.SandboxKeyList, error)
 	CreateSandboxKey(ctx context.Context, org string, req service.CreateSandboxKeyRequest) (service.NewSandboxKey, error)
-	RevokeSandboxKey(ctx context.Context, org, ref string) (service.SandboxKey, error)
+	RevokeSandboxKey(ctx context.Context, org, ref string) error
 
 	ListSandboxes(ctx context.Context, req service.ListSandboxesRequest) (service.SandboxList, error)
 	StopSandbox(ctx context.Context, id string, req service.RegionScope) (service.Sandbox, error)
-	DeleteSandbox(ctx context.Context, id string, req service.RegionScope) (service.Sandbox, error)
+	DeleteSandbox(ctx context.Context, id string, req service.RegionScope) error
 	ListSnapshots(ctx context.Context, req service.ListSnapshotsRequest) (service.SnapshotList, error)
-	DeleteSnapshot(ctx context.Context, name string, req service.RegionScope) (service.Snapshot, error)
+	DeleteSnapshot(ctx context.Context, name string, req service.RegionScope) error
 	GetArchive(ctx context.Context, id string, req service.RegionScope) (service.Snapshot, error)
 	RestoreArchive(ctx context.Context, id string, req service.RegionScope) (service.RestoredArchive, error)
-	DeleteArchive(ctx context.Context, id string, req service.RegionScope) (service.Snapshot, error)
+	DeleteArchive(ctx context.Context, id string, req service.RegionScope) error
 	Usage(ctx context.Context, req service.UsageRequest) (service.Usage, error)
 	Limits(ctx context.Context, org string) (service.LimitsReport, error)
 }
@@ -160,8 +162,9 @@ func (l Local) ListAccessTokens(ctx context.Context, req service.ListAccessToken
 }
 
 // RevokeAccessToken revokes an access token.
-func (l Local) RevokeAccessToken(ctx context.Context, user, ref string) (service.AccessToken, error) {
-	return l.Svc.RevokeAccessToken(l.withPrincipal(ctx), user, ref)
+func (l Local) RevokeAccessToken(ctx context.Context, user, ref string) error {
+	_, err := l.Svc.RevokeAccessToken(l.withPrincipal(ctx), user, ref)
+	return err
 }
 
 // CreateUser creates an account.
@@ -185,13 +188,20 @@ func (l Local) ListEvents(ctx context.Context, req service.ListEventsRequest) (s
 }
 
 // RemoveUser removes an account.
-func (l Local) RemoveUser(ctx context.Context, ref string) (service.User, error) {
-	return l.Svc.RemoveUser(l.withPrincipal(ctx), ref)
+func (l Local) RemoveUser(ctx context.Context, ref string) error {
+	_, err := l.Svc.RemoveUser(l.withPrincipal(ctx), ref)
+	return err
 }
 
-// SetUserDisabled blocks or allows sign-in.
-func (l Local) SetUserDisabled(ctx context.Context, ref string, disabled bool) (service.User, error) {
-	return l.Svc.SetUserDisabled(l.withPrincipal(ctx), ref, disabled)
+// DisableUser blocks sign-in.
+func (l Local) DisableUser(ctx context.Context, ref string) (service.User, error) {
+	return l.Svc.SetUserDisabled(l.withPrincipal(ctx), ref, true)
+}
+
+// EnableUser allows sign-in again.
+func (l Local) EnableUser(ctx context.Context, ref string) error {
+	_, err := l.Svc.SetUserDisabled(l.withPrincipal(ctx), ref, false)
+	return err
 }
 
 // SetPassword changes an account's password.
@@ -240,8 +250,9 @@ func (l Local) Overview(ctx context.Context) (service.Overview, error) {
 }
 
 // RemoveCluster unregisters a cluster.
-func (l Local) RemoveCluster(ctx context.Context, ref string, force bool) (service.Cluster, error) {
-	return l.Svc.RemoveCluster(l.withPrincipal(ctx), ref, force)
+func (l Local) RemoveCluster(ctx context.Context, ref string, force bool) error {
+	_, err := l.Svc.RemoveCluster(l.withPrincipal(ctx), ref, force)
+	return err
 }
 
 // ResolveCluster finds a cluster by cluster or node reference.
@@ -311,8 +322,9 @@ func (l Local) GetNode(ctx context.Context, ref string) (service.Node, error) {
 }
 
 // RemoveNode removes a node.
-func (l Local) RemoveNode(ctx context.Context, ref string, req service.RemoveNodeRequest) (service.Node, error) {
-	return l.Svc.RemoveNode(l.withPrincipal(ctx), ref, req)
+func (l Local) RemoveNode(ctx context.Context, ref string, req service.RemoveNodeRequest) error {
+	_, err := l.Svc.RemoveNode(l.withPrincipal(ctx), ref, req)
+	return err
 }
 
 // ReportNodeSettings records the profile versions a node applied.
@@ -366,8 +378,9 @@ func (l Local) ListSetupLinks(ctx context.Context, req service.ListSetupLinksReq
 }
 
 // RevokeSetupLink deletes an unused setup link.
-func (l Local) RevokeSetupLink(ctx context.Context, id string) (service.SetupLink, error) {
-	return l.Svc.RevokeSetupLink(l.withPrincipal(ctx), id)
+func (l Local) RevokeSetupLink(ctx context.Context, id string) error {
+	_, err := l.Svc.RevokeSetupLink(l.withPrincipal(ctx), id)
+	return err
 }
 
 // ListPlans returns every plan.
@@ -391,8 +404,9 @@ func (l Local) UpdatePlan(ctx context.Context, ref string, req service.UpdatePla
 }
 
 // DeletePlan removes a plan that no subscription uses.
-func (l Local) DeletePlan(ctx context.Context, ref string) (service.Plan, error) {
-	return l.Svc.DeletePlan(l.withPrincipal(ctx), ref)
+func (l Local) DeletePlan(ctx context.Context, ref string) error {
+	_, err := l.Svc.DeletePlan(l.withPrincipal(ctx), ref)
+	return err
 }
 
 // ListDNSProfiles returns every DNS profile.
@@ -416,8 +430,9 @@ func (l Local) UpdateDNSProfile(ctx context.Context, ref string, req service.Upd
 }
 
 // DeleteDNSProfile removes a DNS profile no cluster uses.
-func (l Local) DeleteDNSProfile(ctx context.Context, ref string) (service.DNSProfile, error) {
-	return l.Svc.DeleteDNSProfile(l.withPrincipal(ctx), ref)
+func (l Local) DeleteDNSProfile(ctx context.Context, ref string) error {
+	_, err := l.Svc.DeleteDNSProfile(l.withPrincipal(ctx), ref)
+	return err
 }
 
 // TestDNSProfile tests a DNS profile's token now.
@@ -451,8 +466,9 @@ func (l Local) UpdateStorageProfile(ctx context.Context, ref string, req service
 }
 
 // DeleteStorageProfile removes a storage profile no cluster uses.
-func (l Local) DeleteStorageProfile(ctx context.Context, ref string) (service.StorageProfile, error) {
-	return l.Svc.DeleteStorageProfile(l.withPrincipal(ctx), ref)
+func (l Local) DeleteStorageProfile(ctx context.Context, ref string) error {
+	_, err := l.Svc.DeleteStorageProfile(l.withPrincipal(ctx), ref)
+	return err
 }
 
 // TestStorageProfile tests a storage profile's bucket and key now.
@@ -477,8 +493,9 @@ func (l Local) SetSubscription(ctx context.Context, org, region string, req serv
 }
 
 // DeleteSubscription removes a subscription.
-func (l Local) DeleteSubscription(ctx context.Context, org, region string, force bool) (service.Subscription, error) {
-	return l.Svc.DeleteSubscription(l.withPrincipal(ctx), org, region, force)
+func (l Local) DeleteSubscription(ctx context.Context, org, region string, force bool) error {
+	_, err := l.Svc.DeleteSubscription(l.withPrincipal(ctx), org, region, force)
+	return err
 }
 
 // ListMembers returns an organization's members.
@@ -497,8 +514,9 @@ func (l Local) SetMemberRole(ctx context.Context, org, ref string, req service.S
 }
 
 // RemoveMember removes a member.
-func (l Local) RemoveMember(ctx context.Context, org, ref string) (service.Member, error) {
-	return l.Svc.RemoveMember(l.withPrincipal(ctx), org, ref)
+func (l Local) RemoveMember(ctx context.Context, org, ref string) error {
+	_, err := l.Svc.RemoveMember(l.withPrincipal(ctx), org, ref)
+	return err
 }
 
 // ListAdminKeys returns an organization's admin keys.
@@ -512,8 +530,9 @@ func (l Local) CreateAdminKey(ctx context.Context, org string, req service.Creat
 }
 
 // RevokeAdminKey revokes an admin key.
-func (l Local) RevokeAdminKey(ctx context.Context, org, ref string) (service.AdminKey, error) {
-	return l.Svc.RevokeAdminKey(l.withPrincipal(ctx), org, ref)
+func (l Local) RevokeAdminKey(ctx context.Context, org, ref string) error {
+	_, err := l.Svc.RevokeAdminKey(l.withPrincipal(ctx), org, ref)
+	return err
 }
 
 // ListSandboxKeys returns an organization's sandbox keys.
@@ -527,8 +546,9 @@ func (l Local) CreateSandboxKey(ctx context.Context, org string, req service.Cre
 }
 
 // RevokeSandboxKey revokes a sandbox key.
-func (l Local) RevokeSandboxKey(ctx context.Context, org, ref string) (service.SandboxKey, error) {
-	return l.Svc.RevokeSandboxKey(l.withPrincipal(ctx), org, ref)
+func (l Local) RevokeSandboxKey(ctx context.Context, org, ref string) error {
+	_, err := l.Svc.RevokeSandboxKey(l.withPrincipal(ctx), org, ref)
+	return err
 }
 
 // ListSandboxes returns mirrored sandboxes.
@@ -542,8 +562,9 @@ func (l Local) StopSandbox(ctx context.Context, id string, req service.RegionSco
 }
 
 // DeleteSandbox deletes a sandbox on its cluster.
-func (l Local) DeleteSandbox(ctx context.Context, id string, req service.RegionScope) (service.Sandbox, error) {
-	return l.Svc.DeleteSandbox(l.withPrincipal(ctx), id, req)
+func (l Local) DeleteSandbox(ctx context.Context, id string, req service.RegionScope) error {
+	_, err := l.Svc.DeleteSandbox(l.withPrincipal(ctx), id, req)
+	return err
 }
 
 // ListSnapshots lists the snapshots of the workspaces the caller may see.
@@ -552,8 +573,9 @@ func (l Local) ListSnapshots(ctx context.Context, req service.ListSnapshotsReque
 }
 
 // DeleteSnapshot deletes a snapshot on its cluster.
-func (l Local) DeleteSnapshot(ctx context.Context, name string, req service.RegionScope) (service.Snapshot, error) {
-	return l.Svc.DeleteSnapshot(l.withPrincipal(ctx), name, req)
+func (l Local) DeleteSnapshot(ctx context.Context, name string, req service.RegionScope) error {
+	_, err := l.Svc.DeleteSnapshot(l.withPrincipal(ctx), name, req)
+	return err
 }
 
 // GetArchive returns one archive by ID.
@@ -567,8 +589,9 @@ func (l Local) RestoreArchive(ctx context.Context, id string, req service.Region
 }
 
 // DeleteArchive removes an archive.
-func (l Local) DeleteArchive(ctx context.Context, id string, req service.RegionScope) (service.Snapshot, error) {
-	return l.Svc.DeleteArchive(l.withPrincipal(ctx), id, req)
+func (l Local) DeleteArchive(ctx context.Context, id string, req service.RegionScope) error {
+	_, err := l.Svc.DeleteArchive(l.withPrincipal(ctx), id, req)
+	return err
 }
 
 // Usage returns metered usage.

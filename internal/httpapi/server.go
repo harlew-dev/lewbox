@@ -140,13 +140,15 @@ func badBody(message string) error {
 	return &service.Error{Code: service.CodeBadRequest, Message: message}
 }
 
-// requestOrganization resolves the organization a fleet-capable route acts
-// on: the org query parameter when present, otherwise the header.
-func requestOrganization(r *http.Request) string {
-	if org := strings.TrimSpace(r.URL.Query().Get("org")); org != "" {
-		return org
+// workspaceOrganization returns the workspace named by an {organization}
+// path segment. A blank segment is the ordinary not-found workspace, never
+// an all-workspace request.
+func workspaceOrganization(r *http.Request) (string, error) {
+	org := r.PathValue("organization")
+	if strings.TrimSpace(org) == "" {
+		return "", &service.Error{Code: service.CodeNotFound, Message: "workspace not found"}
 	}
-	return r.Header.Get(OrganizationHeader)
+	return org, nil
 }
 
 // listQuery reads the paging, search and sort parameters. The service parses
@@ -269,4 +271,9 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 // points produce byte-identical output.
 func Encode(w io.Writer, v any) error {
 	return json.NewEncoder(w).Encode(v)
+}
+
+// writeNoContent answers 204 with no body and no Content-Type.
+func writeNoContent(w http.ResponseWriter) {
+	w.WriteHeader(http.StatusNoContent)
 }

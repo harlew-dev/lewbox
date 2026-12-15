@@ -15,8 +15,8 @@ export function updateStorageProfile(profileRef: string, input: StorageProfileIn
   return request<StorageProfile>(`/v0/storage-profiles/${ref(profileRef)}`, { method: 'PATCH', body: input })
 }
 
-export function deleteStorageProfile(profileRef: string): Promise<StorageProfile> {
-  return request<StorageProfile>(`/v0/storage-profiles/${ref(profileRef)}`, { method: 'DELETE' })
+export function deleteStorageProfile(profileRef: string): Promise<void> {
+  return request<void>(`/v0/storage-profiles/${ref(profileRef)}`, { method: 'DELETE' })
 }
 
 export function testStorageProfile(profileRef: string): Promise<StorageProfile> {

@@ -17,9 +17,9 @@ function stubSettings(routes: Record<string, (call: Call) => Response> = {}) {
   return stubAPI(
     {
       'GET /v0/organizations/acme': () => json(200, acme),
-      'GET /v0/members': () => json(200, { data: [member] }),
-      'GET /v0/admin-keys': () => json(200, { data: [] }),
-      'POST /v0/admin-keys': (call) =>
+      'GET /v0/organizations/acme/members': () => json(200, { data: [member] }),
+      'GET /v0/organizations/acme/admin-keys': () => json(200, { data: [] }),
+      'POST /v0/organizations/acme/admin-keys': (call) =>
         json(201, {
           id: '01a1cb34-29a5-74c3-9691-5394d021b0fa',
           organization_id: acme.id,
@@ -76,8 +76,7 @@ describe('workspace settings', () => {
     expect(await screen.findByText(token)).toBeInTheDocument()
     expect(screen.getByText('Copy it now. You won’t see it again.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Copy management key' })).toBeInTheDocument()
-    const create = calls.find((call) => call.method === 'POST' && call.url === '/v0/admin-keys')
-    expect(create?.org).toBe('acme')
+    const create = calls.find((call) => call.method === 'POST' && call.url === '/v0/organizations/acme/admin-keys')
     expect(create?.body).toEqual({
       name: 'backend',
       expires_in: '90d',
@@ -98,7 +97,7 @@ describe('workspace settings', () => {
 
   it('shows a wrong current password on the field when creating a management key', async () => {
     stubSettings({
-      'POST /v0/admin-keys': () =>
+      'POST /v0/organizations/acme/admin-keys': () =>
         json(400, {
           error: {
             code: 'invalid_request',
@@ -171,7 +170,7 @@ describe('workspace settings', () => {
     stubAPI(
       {
         'GET /v0/organizations/acme': () => json(200, { ...acme, role: 'member' }),
-        'GET /v0/members': () => json(200, { data: [{ ...member, role: 'member' }] }),
+        'GET /v0/organizations/acme/members': () => json(200, { data: [{ ...member, role: 'member' }] }),
       },
       customerUser,
       [{ ...acmeMembership, role: 'member' }],

@@ -1,6 +1,8 @@
 ---
 title: Install the CLI
 description: Install lewbox on every machine that runs the orchestrator or an AerolVM node.
+order: 2
+section: Set up
 ---
 
 `lewbox` is one binary: both the CLI and the orchestrator server. Install it on every machine that runs the orchestrator or that you turn into a node.

@@ -26,8 +26,8 @@ export function checkCluster(clusterRef: string): Promise<ClusterDetail> {
   })
 }
 
-export function removeCluster(clusterRef: string): Promise<Cluster> {
-  return request<Cluster>(`/v0/clusters/${ref(clusterRef)}`, {
+export function removeCluster(clusterRef: string): Promise<void> {
+  return request<void>(`/v0/clusters/${ref(clusterRef)}`, {
     method: 'DELETE',
   })
 }

@@ -53,6 +53,7 @@ export default tseslint.config(
       'src/app.tsx',
       'src/lib/routes.ts',
       'src/lib/next.ts',
+      'src/lib/api/**',
       'src/**/*.test.ts',
       'src/**/*.test.tsx',
     ],

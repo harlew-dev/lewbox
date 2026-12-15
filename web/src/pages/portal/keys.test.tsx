@@ -29,9 +29,9 @@ describe('KeysPage', () => {
     const calls = stubAPI(
       {
         'GET /v0/organizations/acme': () => json(200, acme),
-        'GET /v0/sandbox-keys': () => json(200, { data: created ? [key] : [] }),
-        'GET /v0/regions': () => json(200, { data: [region] }),
-        'POST /v0/sandbox-keys': () => {
+        'GET /v0/organizations/acme/sandbox-keys': () => json(200, { data: created ? [key] : [] }),
+        'GET /v0/organizations/acme/regions': () => json(200, { data: [region] }),
+        'POST /v0/organizations/acme/sandbox-keys': () => {
           created = true
           return json(201, {
             ...key,
@@ -70,8 +70,7 @@ describe('KeysPage', () => {
     expect(screen.getByText(/@aerol-ai\/aerolvm-sdk/)).toBeInTheDocument()
     expect(screen.getByText('At a limit, creating a sandbox returns 429.')).toBeInTheDocument()
 
-    const create = calls.find((call) => call.method === 'POST' && call.url === '/v0/sandbox-keys')
-    expect(create?.org).toBe('acme')
+    const create = calls.find((call) => call.method === 'POST' && call.url === '/v0/organizations/acme/sandbox-keys')
     expect(create?.body).toEqual({ name: 'laptop', expires_in: '90d' })
 
     fireEvent.click(screen.getByRole('button', { name: 'Done' }))
@@ -86,8 +85,8 @@ describe('KeysPage', () => {
     stubAPI(
       {
         'GET /v0/organizations/acme': () => json(200, { ...acme, region: null }),
-        'GET /v0/sandbox-keys': () => json(200, { data: [] }),
-        'GET /v0/regions': () => json(200, { data: [] }),
+        'GET /v0/organizations/acme/sandbox-keys': () => json(200, { data: [] }),
+        'GET /v0/organizations/acme/regions': () => json(200, { data: [] }),
       },
       customerUser,
       [acmeMembership],
@@ -104,9 +103,9 @@ describe('key expiry', () => {
     const calls = stubAPI(
       {
         'GET /v0/organizations/acme': () => json(200, acme),
-        'GET /v0/sandbox-keys': () => json(200, { data: [] }),
-        'GET /v0/regions': () => json(200, { data: [region] }),
-        'POST /v0/sandbox-keys': () => json(400, { error: { code: 'bad_request', message: 'stop here' } }),
+        'GET /v0/organizations/acme/sandbox-keys': () => json(200, { data: [] }),
+        'GET /v0/organizations/acme/regions': () => json(200, { data: [region] }),
+        'POST /v0/organizations/acme/sandbox-keys': () => json(400, { error: { code: 'bad_request', message: 'stop here' } }),
       },
       customerUser,
       [acmeMembership],

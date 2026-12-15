@@ -247,6 +247,41 @@ var (
 	}
 )
 
+// TestDeleteCallsReturnVoid fails when a console DELETE call expects a body.
+// Successful DELETE routes answer 204 with no body.
+func TestDeleteCallsReturnVoid(t *testing.T) {
+	returnCall := regexp.MustCompile(`return request<([^>\n]*)>\(`)
+	checked := 0
+	for _, file := range apiFiles(t) {
+		src, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		text := string(src)
+		for _, loc := range returnCall.FindAllStringSubmatchIndex(text, -1) {
+			generic := text[loc[2]:loc[3]]
+			args, ok := callArguments(text, loc[1]-1)
+			if !ok {
+				t.Errorf("%s:%d: cannot find the end of this request call", file, lineAt(text, loc[0]))
+				continue
+			}
+			methods := callMethods(args)
+			for _, method := range methods {
+				if method != "DELETE" {
+					continue
+				}
+				checked++
+				if generic != "void" {
+					t.Errorf("%s:%d: DELETE call is typed request<%s>, want request<void>", file, lineAt(text, loc[0]), generic)
+				}
+			}
+		}
+	}
+	if checked < 10 {
+		t.Fatalf("found only %d console DELETE calls; has the API client changed shape?", checked)
+	}
+}
+
 // TestErrorCodesExist fails when the console branches on, or fakes, an error
 // code the API cannot return.
 func TestErrorCodesExist(t *testing.T) {

@@ -1,6 +1,8 @@
 ---
 title: Manage accounts
 description: Create accounts, choose who can change things, and disable or remove people.
+order: 3
+section: Accounts
 ---
 
 Every person who uses the orchestrator has an account: an email and a password. There are two kinds:
@@ -21,7 +23,7 @@ lewbox user create alice@example.com                    # regular account
 lewbox user create bob@example.com --instance-admin     # admin
 ```
 
-It asks for the new password twice (12–256 characters). In scripts, pass it on stdin with `--password-stdin`. The first admin is created [on the orchestrator's machine](../setup/run-the-orchestrator.md#create-the-first-admin).
+It asks for the new password twice (at least 12 characters, at most 128 bytes). In scripts, pass it on stdin with `--password-stdin`. The first admin is created [on the orchestrator's machine](../setup/run-the-orchestrator.md#create-the-first-admin).
 
 ## See accounts
 

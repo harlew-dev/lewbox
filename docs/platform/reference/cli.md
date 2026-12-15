@@ -1,6 +1,8 @@
 ---
 title: CLI reference
 description: Every lewbox command, its flags, and what it does.
+order: 1
+section: Reference
 ---
 
 `lewbox <noun> <verb> [args] [flags]`. Nouns also work in the plural (`nodes`, `clusters`, `users`, `tokens`, `orgs`, `members`, `admin-keys`, `keys`, `plans`, `subscriptions`, `regions`), and `list` has the alias `ls`; `remove` has `rm` and `delete`. Commands that take an `ID|NAME` accept either.
@@ -22,6 +24,8 @@ These work on every command.
 | `--keyring PATH` | `LEWBOX_KEYRING_FILE` | The keyring, in local mode. Default `keyring.key` next to the database |
 
 How a command picks its orchestrator: [Sign in](../accounts/sign-in.md#which-orchestrator-a-command-uses).
+
+Commands that delete, remove or revoke print one confirmation line in text mode, built from the name you typed, such as `Deleted sandbox key ci-runner.`, `Removed node node-a.`, `Revoked access token ci.` or `Enabled user alice@example.com.`. With `--json` they print nothing at all, matching the API's empty `204` body.
 
 ***
 

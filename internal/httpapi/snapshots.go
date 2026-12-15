@@ -9,13 +9,27 @@ import (
 // Snapshots are a workspace's snapshots and archived sandboxes, in one list.
 type Snapshots struct{ *server }
 
-// Index lists snapshots, optionally filtered by region, kind and status.
+// Index lists snapshots across every workspace, for an instance admin.
 func (h Snapshots) Index(w http.ResponseWriter, r *http.Request) {
+	h.list(w, r, "")
+}
+
+// Workspace lists the named workspace's snapshots.
+func (h Snapshots) Workspace(w http.ResponseWriter, r *http.Request) {
+	org, err := workspaceOrganization(r)
+	if err != nil {
+		h.respond(w, 0, nil, err)
+		return
+	}
+	h.list(w, r, org)
+}
+
+func (h Snapshots) list(w http.ResponseWriter, r *http.Request, org string) {
 	query := r.URL.Query()
 	resp, err := h.svc.ListSnapshots(r.Context(), service.ListSnapshotsRequest{
 		ListQuery:    listQuery(query),
 		Region:       query.Get("region"),
-		Org:          requestOrganization(r),
+		Org:          org,
 		Organization: query.Get("organization"),
 		Kind:         query.Get("kind"),
 		Status:       query.Get("status"),
@@ -24,12 +38,30 @@ func (h Snapshots) Index(w http.ResponseWriter, r *http.Request) {
 	h.respond(w, http.StatusOK, resp, err)
 }
 
-// Destroy deletes a snapshot on its cluster. {snapshot} is its name, which is
-// unique per workspace.
+// Destroy deletes a snapshot on its cluster, across every workspace for an
+// admin. {snapshot} is its name, which is unique per workspace.
 func (h Snapshots) Destroy(w http.ResponseWriter, r *http.Request) {
-	resp, err := h.svc.DeleteSnapshot(r.Context(), r.PathValue("snapshot"), service.RegionScope{
+	h.destroy(w, r, "")
+}
+
+// DestroyWorkspace deletes a snapshot in the named workspace.
+func (h Snapshots) DestroyWorkspace(w http.ResponseWriter, r *http.Request) {
+	org, err := workspaceOrganization(r)
+	if err != nil {
+		h.respond(w, 0, nil, err)
+		return
+	}
+	h.destroy(w, r, org)
+}
+
+func (h Snapshots) destroy(w http.ResponseWriter, r *http.Request, org string) {
+	_, err := h.svc.DeleteSnapshot(r.Context(), r.PathValue("snapshot"), service.RegionScope{
 		Region: r.URL.Query().Get("region"),
-		Org:    requestOrganization(r),
+		Org:    org,
 	})
-	h.respond(w, http.StatusOK, resp, err)
+	if err != nil {
+		h.respond(w, 0, nil, err)
+		return
+	}
+	writeNoContent(w)
 }

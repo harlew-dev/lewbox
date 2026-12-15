@@ -172,7 +172,7 @@ export function WorkspaceDetailPage() {
 function WorkspaceOverview({ org, onChanged }: { org: api.Organization; onChanged: () => void }) {
   const usage = useLoad(
     `usage:${org.slug}:30`,
-    () => api.getUsage({ org: org.slug, from: daysAgo(30), granularity: 'day' }),
+    () => api.getUsage(org.slug, { from: daysAgo(30), granularity: 'day' }),
   )
   const regions = useRegions()
   return (
@@ -458,9 +458,8 @@ function WorkspaceSandboxes({ org }: { org: api.Organization }) {
   const { state } = list
   const regions = useRegions()
   const sandboxes = useLoad(`sandboxes:${org.slug}:${list.key()}`, () =>
-    api.listSandboxes({
+    api.listSandboxes(org.slug, {
       ...listQuery(state, workspaceSandboxSpec),
-      org: org.slug,
       status: state.filters.status,
       region: state.filters.region,
     }),

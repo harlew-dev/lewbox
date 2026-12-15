@@ -19,9 +19,8 @@ type orgUseOutput struct {
 }
 
 // orgFor is the organization a member or admin-key command acts on: --org
-// (or LEWBOX_ORG), then the context's default from `org use`. Empty leaves
-// it to an admin key's own organization, and otherwise the server asks for
-// one.
+// (or LEWBOX_ORG), then the context's default from `org use`. Empty lets the
+// client or server use an admin key's own workspace or ask for one.
 func (a *app) orgFor(sel cliconfig.Selection) string {
 	if org := strings.TrimSpace(a.org); org != "" {
 		return org
@@ -46,6 +45,20 @@ func (a *app) callOrg(fn func(ctx context.Context, b backend.Backend, org string
 			return err
 		}
 		return a.write(resp)
+	}
+}
+
+// callOrgDelete is callDelete for commands that act on one organization.
+func (a *app) callOrgDelete(verb, noun string, fn func(ctx context.Context, b backend.Backend, org string, args []string) error) func(*cobra.Command, []string) error {
+	return func(cmd *cobra.Command, args []string) error {
+		b, sel, err := a.resolve(cmd.Context())
+		if err != nil {
+			return err
+		}
+		if err := fn(cmd.Context(), b, a.orgFor(sel), args); err != nil {
+			return err
+		}
+		return a.writeDelete(verb, noun, args[0])
 	}
 }
 
@@ -101,7 +114,7 @@ func newOrgCmd(a *app) *cobra.Command {
 	get := &cobra.Command{
 		Use:   "get [<id|slug>]",
 		Short: "Show an organization (GET /v0/organizations/{organization})",
-		Long:  "Show an organization: the one named, or --org, the context's default, or an admin key's own (GET /v0/organization).",
+		Long:  "Show an organization: the one named, or --org, the context's default, or an admin key's own (GET /v0/organizations/{organization}).",
 		Args:  usageArgs(cobra.MaximumNArgs(1)),
 		RunE: a.callOrg(func(ctx context.Context, b backend.Backend, org string, args []string) (any, error) {
 			if len(args) == 1 {
@@ -187,7 +200,7 @@ func newOrgCmd(a *app) *cobra.Command {
 	return org
 }
 
-// newMemberCmd mirrors /v0/members.
+// newMemberCmd mirrors /v0/organizations/{organization}/members.
 func newMemberCmd(a *app) *cobra.Command {
 	member := &cobra.Command{
 		Use:     "member",
@@ -200,7 +213,7 @@ func newMemberCmd(a *app) *cobra.Command {
 	list := &cobra.Command{
 		Use:     "list",
 		Aliases: []string{"ls"},
-		Short:   "List members (GET /v0/members)",
+		Short:   "List members (GET /v0/organizations/{organization}/members)",
 		Args:    usageArgs(cobra.NoArgs),
 		RunE: a.callOrg(func(ctx context.Context, b backend.Backend, org string, _ []string) (any, error) {
 			return b.ListMembers(ctx, service.ListMembersRequest{ListQuery: memberQuery, Org: org, Role: memberRole})
@@ -212,7 +225,7 @@ func newMemberCmd(a *app) *cobra.Command {
 	var addRole string
 	add := &cobra.Command{
 		Use:   "add <email>",
-		Short: "Give an existing account a role in the organization (POST /v0/members)",
+		Short: "Give an existing account a role in the organization (POST /v0/organizations/{organization}/members)",
 		Args:  usageArgs(cobra.ExactArgs(1)),
 		RunE: a.callOrg(func(ctx context.Context, b backend.Backend, org string, args []string) (any, error) {
 			return b.AddMember(ctx, org, service.AddMemberRequest{Email: args[0], Role: addRole})
@@ -222,7 +235,7 @@ func newMemberCmd(a *app) *cobra.Command {
 
 	setRole := &cobra.Command{
 		Use:   "set-role <email|id> <role>",
-		Short: "Change a member's role (PATCH /v0/members/{member})",
+		Short: "Change a member's role (PATCH /v0/organizations/{organization}/members/{member})",
 		Args:  usageArgs(cobra.ExactArgs(2)),
 		RunE: a.callOrg(func(ctx context.Context, b backend.Backend, org string, args []string) (any, error) {
 			return b.SetMemberRole(ctx, org, args[0], service.SetMemberRoleRequest{Role: args[1]})
@@ -232,13 +245,13 @@ func newMemberCmd(a *app) *cobra.Command {
 	remove := &cobra.Command{
 		Use:     "remove <email|id>",
 		Aliases: []string{"rm"},
-		Short:   "Take an account out of the organization (DELETE /v0/members/{member})",
+		Short:   "Take an account out of the organization (DELETE /v0/organizations/{organization}/members/{member})",
 		Args:    usageArgs(cobra.ExactArgs(1)),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := a.confirm(fmt.Sprintf("Remove %q from the organization?", args[0])); err != nil {
 				return err
 			}
-			return a.callOrg(func(ctx context.Context, b backend.Backend, org string, args []string) (any, error) {
+			return a.callOrgDelete("Removed", "member", func(ctx context.Context, b backend.Backend, org string, args []string) error {
 				return b.RemoveMember(ctx, org, args[0])
 			})(cmd, args)
 		},
@@ -248,7 +261,7 @@ func newMemberCmd(a *app) *cobra.Command {
 	return member
 }
 
-// newAdminKeyCmd mirrors /v0/admin-keys.
+// newAdminKeyCmd mirrors /v0/organizations/{organization}/admin-keys.
 func newAdminKeyCmd(a *app) *cobra.Command {
 	key := &cobra.Command{
 		Use:     "admin-key",
@@ -263,7 +276,7 @@ func newAdminKeyCmd(a *app) *cobra.Command {
 	)
 	create := &cobra.Command{
 		Use:   "create <name>",
-		Short: "Create an admin key; the lba_ token is shown once (POST /v0/admin-keys)",
+		Short: "Create an admin key; the lba_ token is shown once (POST /v0/organizations/{organization}/admin-keys)",
 		Args:  usageArgs(cobra.ExactArgs(1)),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if neverExpires && cmd.Flags().Changed("expires-in") {
@@ -287,7 +300,7 @@ func newAdminKeyCmd(a *app) *cobra.Command {
 	list := &cobra.Command{
 		Use:     "list",
 		Aliases: []string{"ls"},
-		Short:   "List admin keys, revoked ones included (GET /v0/admin-keys)",
+		Short:   "List admin keys, revoked ones included (GET /v0/organizations/{organization}/admin-keys)",
 		Args:    usageArgs(cobra.NoArgs),
 		RunE: a.callOrg(func(ctx context.Context, b backend.Backend, org string, _ []string) (any, error) {
 			return b.ListAdminKeys(ctx, service.ListAdminKeysRequest{ListQuery: adminKeyQuery, Org: org, Status: adminKeyStatus})
@@ -299,13 +312,13 @@ func newAdminKeyCmd(a *app) *cobra.Command {
 	revoke := &cobra.Command{
 		Use:     "revoke <id|name>",
 		Aliases: []string{"rm", "remove"},
-		Short:   "Revoke an admin key; it stops working at once (DELETE /v0/admin-keys/{admin_key})",
+		Short:   "Revoke an admin key; it stops working at once (DELETE /v0/organizations/{organization}/admin-keys/{admin_key})",
 		Args:    usageArgs(cobra.ExactArgs(1)),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := a.confirm(fmt.Sprintf("Revoke admin key %q? Anything using it stops working.", args[0])); err != nil {
 				return err
 			}
-			return a.callOrg(func(ctx context.Context, b backend.Backend, org string, args []string) (any, error) {
+			return a.callOrgDelete("Revoked", "admin key", func(ctx context.Context, b backend.Backend, org string, args []string) error {
 				return b.RevokeAdminKey(ctx, org, args[0])
 			})(cmd, args)
 		},
@@ -315,7 +328,7 @@ func newAdminKeyCmd(a *app) *cobra.Command {
 	return key
 }
 
-// newSandboxKeyCmd mirrors /v0/sandbox-keys.
+// newSandboxKeyCmd mirrors /v0/organizations/{organization}/sandbox-keys.
 func newSandboxKeyCmd(a *app) *cobra.Command {
 	key := &cobra.Command{
 		Use:     "key",
@@ -330,7 +343,7 @@ func newSandboxKeyCmd(a *app) *cobra.Command {
 	)
 	create := &cobra.Command{
 		Use:   "create <name>",
-		Short: "Create a sandbox key; its avm_ token is shown once (POST /v0/sandbox-keys)",
+		Short: "Create a sandbox key; its avm_ token is shown once (POST /v0/organizations/{organization}/sandbox-keys)",
 		Args:  usageArgs(cobra.ExactArgs(1)),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if neverExpires && cmd.Flags().Changed("expires-in") {
@@ -358,7 +371,7 @@ func newSandboxKeyCmd(a *app) *cobra.Command {
 	list := &cobra.Command{
 		Use:     "list",
 		Aliases: []string{"ls"},
-		Short:   "List sandbox keys, revoked ones included (GET /v0/sandbox-keys)",
+		Short:   "List sandbox keys, revoked ones included (GET /v0/organizations/{organization}/sandbox-keys)",
 		Args:    usageArgs(cobra.NoArgs),
 		RunE: a.callOrg(func(ctx context.Context, b backend.Backend, org string, _ []string) (any, error) {
 			return b.ListSandboxKeys(ctx, service.ListSandboxKeysRequest{ListQuery: sandboxKeyQuery, Org: org, Status: sandboxKeyStatus})
@@ -370,13 +383,13 @@ func newSandboxKeyCmd(a *app) *cobra.Command {
 	revoke := &cobra.Command{
 		Use:     "revoke <id|name>",
 		Aliases: []string{"rm", "remove"},
-		Short:   "Revoke a sandbox key; it stops working within a few seconds (DELETE /v0/sandbox-keys/{sandbox_key})",
+		Short:   "Revoke a sandbox key; it stops working within a few seconds (DELETE /v0/organizations/{organization}/sandbox-keys/{sandbox_key})",
 		Args:    usageArgs(cobra.ExactArgs(1)),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := a.confirm(fmt.Sprintf("Revoke sandbox key %q? Anything using it stops working.", args[0])); err != nil {
 				return err
 			}
-			return a.callOrg(func(ctx context.Context, b backend.Backend, org string, args []string) (any, error) {
+			return a.callOrgDelete("Revoked", "sandbox key", func(ctx context.Context, b backend.Backend, org string, args []string) error {
 				return b.RevokeSandboxKey(ctx, org, args[0])
 			})(cmd, args)
 		},

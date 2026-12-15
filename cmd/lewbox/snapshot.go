@@ -10,7 +10,7 @@ import (
 	"github.com/harlew-dev/lewbox/internal/service"
 )
 
-// newSnapshotCmd mirrors /v0/snapshots.
+// newSnapshotCmd mirrors /v0/organizations/{organization}/snapshots.
 func newSnapshotCmd(a *app) *cobra.Command {
 	snapshot := &cobra.Command{
 		Use:     "snapshot",
@@ -24,7 +24,7 @@ func newSnapshotCmd(a *app) *cobra.Command {
 	list := &cobra.Command{
 		Use:     "list",
 		Aliases: []string{"ls"},
-		Short:   "List snapshots (GET /v0/snapshots)",
+		Short:   "List snapshots (GET /v0/organizations/{organization}/snapshots)",
 		Args:    usageArgs(cobra.NoArgs),
 		RunE: a.call(func(ctx context.Context, b backend.Backend, _ []string) (any, error) {
 			return b.ListSnapshots(ctx, service.ListSnapshotsRequest{
@@ -49,13 +49,13 @@ func newSnapshotCmd(a *app) *cobra.Command {
 	remove := &cobra.Command{
 		Use:     "delete <name>",
 		Aliases: []string{"rm"},
-		Short:   "Delete a snapshot (DELETE /v0/snapshots/{snapshot})",
+		Short:   "Delete a snapshot (DELETE /v0/organizations/{organization}/snapshots/{snapshot})",
 		Args:    usageArgs(cobra.ExactArgs(1)),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := a.confirm(fmt.Sprintf("Delete snapshot %q?", args[0])); err != nil {
 				return err
 			}
-			return a.call(func(ctx context.Context, b backend.Backend, args []string) (any, error) {
+			return a.callDelete("Deleted", "snapshot", func(ctx context.Context, b backend.Backend, args []string) error {
 				return b.DeleteSnapshot(ctx, args[0], service.RegionScope{Region: deleteRegion, Org: a.org})
 			})(cmd, args)
 		},

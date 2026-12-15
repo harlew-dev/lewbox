@@ -14,13 +14,13 @@ type Nav struct {
 	Groups []NavGroup `json:"groups"`
 }
 
-// NavGroup is one "## Heading" section of README.md.
+// NavGroup is one "## Heading" section of _nav.md.
 type NavGroup struct {
 	Title string    `json:"title"`
 	Items []NavItem `json:"items"`
 }
 
-// NavItem is one row of a README.md table. Items that live outside the docs
+// NavItem is one page listed in _nav.md. Items that live outside the docs
 // folder have an empty Path and an External path relative to the repository
 // root.
 type NavItem struct {
@@ -83,12 +83,11 @@ func loadSub(fsys fs.FS, dir string) (*Site, error) {
 // folder.
 func Load(fsys fs.FS) (*Site, error) {
 	s := &Site{pages: make(map[string]Page)}
-	var readme string
 	err := fs.WalkDir(fsys, ".", func(name string, entry fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
-		if entry.IsDir() || !strings.HasSuffix(name, ".md") {
+		if entry.IsDir() || !strings.HasSuffix(name, ".md") || name == "_nav.md" {
 			return nil
 		}
 		raw, err := fs.ReadFile(fsys, name)
@@ -96,9 +95,6 @@ func Load(fsys fs.FS) (*Site, error) {
 			return err
 		}
 		title, description, markdown := parse(string(raw))
-		if name == "README.md" {
-			readme = markdown
-		}
 		if title == "" {
 			title = strings.TrimSuffix(path.Base(name), ".md")
 		}
@@ -114,7 +110,14 @@ func Load(fsys fs.FS) (*Site, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read docs: %w", err)
 	}
-	s.nav = parseNav(readme, s.pages)
+	rawNav, err := fs.ReadFile(fsys, "_nav.md")
+	if err != nil {
+		return nil, fmt.Errorf("read _nav.md: %w", err)
+	}
+	s.nav, err = parseNav(string(rawNav), s.pages)
+	if err != nil {
+		return nil, err
+	}
 	linkPages(s.pages, s.nav)
 	return s, nil
 }
@@ -254,51 +257,68 @@ func heading1(line string) (string, bool) {
 	return text, true
 }
 
-// parseNav reads the "## Heading" sections and their table rows from the docs
-// README. Only rows whose first cell holds a link become items.
-func parseNav(readme string, pages map[string]Page) Nav {
+// parseNav reads the "## Heading" sections and "- [Title](path)" bullets from
+// _nav.md. A bullet to a missing page or a page listed twice is an error.
+func parseNav(src string, pages map[string]Page) (Nav, error) {
 	nav := Nav{Groups: []NavGroup{}}
-	if readme == "" {
-		return nav
-	}
-	seen := make(map[string]bool)
+	seen := make(map[string]string)
 	current := -1
-	inFence, fence := false, ""
-	for _, line := range strings.Split(readme, "\n") {
+	for _, line := range strings.Split(src, "\n") {
 		trimmed := strings.TrimSpace(line)
-		if marker, ok := fenceMarker(trimmed); ok {
-			switch {
-			case !inFence:
-				inFence, fence = true, marker
-			case marker == fence:
-				inFence = false
-			}
-			continue
-		}
-		if inFence {
-			continue
-		}
 		if title, ok := heading2(trimmed); ok {
 			nav.Groups = append(nav.Groups, NavGroup{Title: title, Items: []NavItem{}})
 			current = len(nav.Groups) - 1
 			continue
 		}
-		if current < 0 || !strings.HasPrefix(trimmed, "|") {
+		if !strings.HasPrefix(trimmed, "- ") {
 			continue
 		}
-		item, ok := navItem(trimmed, pages)
+		title, target, ok := firstLink(trimmed[2:])
+		if !ok || hasScheme(strings.TrimSpace(target)) {
+			continue
+		}
+		title = strings.TrimSpace(title)
+		target = strings.TrimSpace(target)
+		if fragment := strings.IndexByte(target, '#'); fragment >= 0 {
+			target = target[:fragment]
+		}
+		if title == "" || target == "" {
+			continue
+		}
+		if current < 0 {
+			return Nav{}, fmt.Errorf("_nav.md: %q is outside a section", title)
+		}
+		rel := path.Clean(path.Join(".", target))
+		if rel == ".." || strings.HasPrefix(rel, "../") {
+			external := strings.TrimPrefix(rel, "../")
+			key := "external:" + external
+			if _, ok := seen[key]; ok {
+				continue
+			}
+			seen[key] = nav.Groups[current].Title
+			nav.Groups[current].Items = append(nav.Groups[current].Items, NavItem{
+				Title:    title,
+				External: external,
+			})
+			continue
+		}
+		rel = strings.TrimSuffix(strings.TrimSuffix(rel, "/"), ".md")
+		if rel == "." {
+			rel = ""
+		}
+		page, ok := pages[rel]
 		if !ok {
-			continue
+			return Nav{}, fmt.Errorf("_nav.md: %q points at missing page %q", title, target)
 		}
-		key := item.Path
-		if key == "" {
-			key = "external:" + item.External
+		if prev, ok := seen[rel]; ok {
+			return Nav{}, fmt.Errorf("_nav.md: page %q is listed in %q and %q", rel, prev, nav.Groups[current].Title)
 		}
-		if seen[key] {
-			continue
-		}
-		seen[key] = true
-		nav.Groups[current].Items = append(nav.Groups[current].Items, item)
+		seen[rel] = nav.Groups[current].Title
+		nav.Groups[current].Items = append(nav.Groups[current].Items, NavItem{
+			Title:       title,
+			Path:        page.Path,
+			Description: page.Description,
+		})
 	}
 
 	groups := nav.Groups[:0]
@@ -308,7 +328,7 @@ func parseNav(readme string, pages map[string]Page) Nav {
 		}
 	}
 	nav.Groups = groups
-	return nav
+	return nav, nil
 }
 
 // heading2 reports the text of an ATX H2 line.
@@ -322,45 +342,6 @@ func heading2(trimmed string) (string, bool) {
 		return "", false
 	}
 	return text, true
-}
-
-// navItem turns one README table row into a nav item.
-func navItem(row string, pages map[string]Page) (NavItem, bool) {
-	cells := strings.Split(row, "|")
-	if len(cells) < 3 {
-		return NavItem{}, false
-	}
-	title, target, ok := firstLink(cells[1])
-	if !ok {
-		return NavItem{}, false
-	}
-	title = strings.TrimSpace(title)
-	target = strings.TrimSpace(target)
-	if fragment := strings.IndexByte(target, '#'); fragment >= 0 {
-		target = target[:fragment]
-	}
-	if title == "" || target == "" || hasScheme(target) {
-		return NavItem{}, false
-	}
-	description := strings.TrimSpace(cells[2])
-
-	rel := path.Clean(path.Join(".", target))
-	if rel == ".." || strings.HasPrefix(rel, "../") {
-		return NavItem{
-			Title:       title,
-			Description: description,
-			External:    strings.TrimPrefix(rel, "../"),
-		}, true
-	}
-	rel = strings.TrimSuffix(strings.TrimSuffix(rel, "/"), ".md")
-	if rel == "." {
-		rel = ""
-	}
-	page, ok := pages[rel]
-	if !ok {
-		return NavItem{}, false
-	}
-	return NavItem{Title: title, Path: page.Path, Description: description}, true
 }
 
 // firstLink returns the text and target of the first markdown link in s.

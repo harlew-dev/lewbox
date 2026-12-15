@@ -1,6 +1,8 @@
 ---
 title: HTTP API
 description: The orchestrator's /v0 API — authentication, every route, and the objects it returns.
+order: 4
+section: Reference
 ---
 
 Everything the CLI does goes through this API. The CLI's `--json` output is exactly these response bodies.
@@ -9,6 +11,7 @@ Everything the CLI does goes through this API. The CLI's `--json` output is exac
 - JSON in and out. Unknown fields in a request body are rejected.
 - Errors: `{"error":{"code","message","details"}}`, with the codes in [Output and errors](output-and-errors.md#errors). A bad field value is `422` with `details.field`; `400` means the request couldn't be read at all; a dependency that is down is `503` with `Retry-After`.
 - Every response carries `X-Request-ID`; a `500` repeats it in `details.request_id`. An unknown path is JSON `404`, and a known path with the wrong method is `405` with `Allow`.
+- A successful `DELETE` answers `204` with no body.
 
 ## Lists
 
@@ -34,11 +37,11 @@ An empty item, an unknown value, an unknown sort key, a malformed page or a repe
 |---|---|---|---|
 | `GET /v0/organizations` | `name`, `-created`, `status` | name, slug | `status` (pending, active, suspended), `region`, `plan`, `user` (single: an ID or email) |
 | `GET /v0/users` | `email`, `-created`, `status` | email | `status` (active, disabled), `role` (admin, user) |
-| `GET /v0/sandboxes` | `-created`, `status`, `region`, `workspace` | sandbox ID | `status` (creating, started, stopped, destroyed, error), `region`, `organization` (admins) |
-| `GET /v0/snapshots` | `-created`, `name`, `size` | name | `kind` (snapshot, archive), `region`, `organization` (admins), `status` (pending, pushing, active, error) |
+| `GET /v0/organizations/{organization}/sandboxes`, `GET /v0/sandboxes` | `-created`, `status`, `region`, `workspace` | sandbox ID | `status` (creating, started, stopped, destroyed, error), `region`, `organization` (admins) |
+| `GET /v0/organizations/{organization}/snapshots`, `GET /v0/snapshots` | `-created`, `name`, `size` | name | `kind` (snapshot, archive), `region`, `organization` (admins), `status` (pending, pushing, active, error) |
 | `GET /v0/nodes` | `cluster`, `name` | name, URL | `cluster`, `role` (server, worker, ingress, mixed), `alive` (true or false) |
-| `GET /v0/members` | `email`, `role`, `-joined` | email | `role` (owner, admin, member, viewer) |
-| `GET /v0/sandbox-keys`, `GET /v0/admin-keys`, `GET /v0/access-tokens` | `-created`, `name`, `expires` | name (and prefix for admin keys and access tokens) | `status` (active, expired, revoked) |
+| `GET /v0/organizations/{organization}/members` | `email`, `role`, `-joined` | email | `role` (owner, admin, member, viewer) |
+| `GET /v0/organizations/{organization}/sandbox-keys`, `GET /v0/organizations/{organization}/admin-keys`, `GET /v0/access-tokens` | `-created`, `name`, `expires` | name (and prefix for admin keys and access tokens) | `status` (active, expired, revoked) |
 | `GET /v0/setup-links` | `-created`, `expires` | note | `status` (unused, claimed, used, expired), `plan`, `region` |
 | `GET /v0/events` | fixed: newest first | none | `actor`, `organization` and `action` are comma lists; `from`, `to`, `limit` and the `before` cursor are unchanged |
 
@@ -56,7 +59,7 @@ TOKEN=$(curl -fsS -X POST https://lewbox.example.com/v0/auth/login \
 curl -fsS -H "Authorization: Bearer $TOKEN" https://lewbox.example.com/v0/clusters
 ```
 
-Tokens look like `lbs_` followed by 64 hex characters and last 30 days. An [access token](../accounts/access-tokens.md) (`lbp_…`, see [below](#access-tokens)) works the same way and acts as its account; use one for scripts and CI. An organization's API key (`lba_…`, see [below](#organizations)) works the same way, for that organization's routes only. Every route except `GET /v0/health`, `GET /v0/instance`, `POST /v0/auth/signup`, `POST /v0/setup-links/check`, the public docs routes (`GET /v0/docs…` and `GET /v0/platform…`), `POST /v0/auth/login` and `POST /v0/auth/session` needs one. A missing token gets `401`. A regular account calling an admin-only route gets `403`.
+Tokens look like `lbs_` followed by 64 hex characters and last 30 days. An [access token](../accounts/access-tokens.md) (`lbp_…`, see [below](#access-tokens)) works the same way and acts as its account; use one for scripts and CI. An organization's API key (`lba_…`, see [below](#organizations)) works the same way, for its own workspace's routes only: workspace routes name the workspace in the path, and another workspace's path gets the same `404` as a missing one. Every route except `GET /v0/health`, `GET /v0/instance`, `POST /v0/auth/signup`, `POST /v0/setup-links/check`, the public docs routes (`GET /v0/docs…` and `GET /v0/platform…`), `POST /v0/auth/login` and `POST /v0/auth/session` needs one. A missing token gets `401`. A regular account calling an admin-only route gets `403`.
 
 Browsers use `POST /v0/auth/session` instead. It takes the same body and sets an `HttpOnly` session cookie, so the token never reaches JavaScript:
 
@@ -105,6 +108,8 @@ Every authenticated request draws on a per-caller budget of 1,800 requests per m
 {"error":{"code":"rate_limited","message":"too many sign-in attempts; try again in 42 seconds","details":{"retry_after_seconds":42}}}
 ```
 
+Lewbox checks at most four passwords at once. A request that waits more than two seconds for its turn gets `503 unavailable` with `Retry-After: 2`, whether or not the account exists.
+
 Windows are aligned to their length (the top of the minute for the per-minute budgets, the top of the hour for sign-up), so `Retry-After` says how long is left in the current window, not how long since the first attempt. A per-client budget counts an IPv6 address by its /64, so rotating addresses inside one network does not reset it.
 
 Creating something has its own aligned hourly budget, checked before anything is written or sent to a region: 5 workspaces per account, 100 sandbox keys per workspace, and 100 management (admin) keys per workspace. Instance admins and local mode are exempt from the workspace budget, not from the key budgets. Over one of them the response is `429` with the same body and a message naming what was limited:
@@ -117,7 +122,7 @@ An attempt that reaches the limit check counts, even if the write then fails (a 
 
 ## Routes
 
-A path parameter takes an ID or a name, and is named after what it holds: `{cluster}` is a cluster slug or ID, `{node}` a node name or ID, `{user}` an account's email or ID, `{dns_profile}` and `{storage_profile}` a profile name or ID, `{member}` a membership ID, an account ID or an email, and `{region}` a cluster slug or ID.
+A path parameter takes an ID or a name, and is named after what it holds: `{organization}` is a workspace slug or ID, `{cluster}` is a cluster slug or ID, `{node}` a node name or ID, `{user}` is an account's email or ID, `{dns_profile}` and `{storage_profile}` a profile name or ID, `{member}` a membership ID, an account ID or an email, and `{region}` a cluster slug or ID. A blank or unknown `{organization}` is the ordinary `404` `workspace not found`; it never falls through to an all-workspace route.
 
 ### Auth
 
@@ -135,7 +140,8 @@ A path parameter takes an ID or a name, and is named after what it holds: `{clus
 
 | Route | Who | |
 |---|---|---|
-| `GET /v0/regions` | signed in, or a key | `{data: [Region]}`: clusters that are `ready` or `degraded`, ordered by slug. Admins get every one; anyone else gets the workspace's region, with `plan` and `limits`. No admin fields |
+| `GET /v0/regions` | signed in, or a key | `{data: [Region]}` for an all-workspace caller: clusters that are `ready` or `degraded`, ordered by slug. Instance admins get every one; a signed-in customer with no workspace chosen gets an empty list; an API key gets `400` `choose a workspace`. No admin fields |
+| `GET /v0/organizations/{organization}/regions` | its members, admins, its keys | Same contents: an instance admin still gets every ready region after the workspace is checked to exist; anyone else gets the workspace's subscribed region, with `plan` and `limits`. No admin fields |
 
 ### Settings
 
@@ -165,7 +171,7 @@ Instance admins create and revoke them; only the token's hash is stored, so `tok
 | `POST /v0/setup-links/check` | anyone | `{token}` → what the public setup page shows for an unused, unexpired link: `{instance_name, plan: {name}, region: {name}, expires_at}`. Never a slug or who claimed it. `404` (`this setup link is invalid or has expired`) for an unknown, used or expired link |
 | `GET /v0/setup-links` | admin | `{data, pages}`, newest first, never a token. Filters: `status` (unused, claimed, used, expired), `plan`, `region` |
 | `POST /v0/setup-links` | admin | `{plan, region, expires_in_hours, note}` → `201` SetupLink plus `token`. `plan` and `region` are a slug or ID; `expires_in_hours` defaults to 168 and is 1–720. Unknown plan or region is `404` |
-| `DELETE /v0/setup-links/{setup_link}` | admin | Revoke an unused link → the SetupLink. `409` when it has been used |
+| `DELETE /v0/setup-links/{setup_link}` | admin | Revoke an unused link → `204`, no body. `409` when it has been used |
 
 ### Plans
 
@@ -177,7 +183,7 @@ Instance admins only. A limit is a positive integer; `null` is unlimited and `0`
 | `POST /v0/plans` | admin | `{slug, name, max_sandboxes, max_vcpus, max_memory_mb}` → `201` Plan |
 | `GET /v0/plans/{plan}` | admin | Plan, by ID or slug |
 | `PATCH /v0/plans/{plan}` | admin | Any of `slug`, `name` and the three limits. For a limit, absent means no change, `null` means unlimited |
-| `DELETE /v0/plans/{plan}` | admin | → the Plan. `409` while a subscription uses it or it is the default plan |
+| `DELETE /v0/plans/{plan}` | admin | Delete an unused plan → `204`, no body. `409` while a subscription uses it or it is the default plan |
 
 ### DNS profiles
 
@@ -189,7 +195,7 @@ Instance admins only. A DNS profile is a saved Cloudflare token, kept sealed and
 | `POST /v0/dns-profiles` | admin | `{name, provider, zone, api_token, acme_email}` → `201` DNSProfile. A failed test → `422` when Cloudflare refuses the values, or `503` when it can't be reached; `details.step` is `zone` or `write` |
 | `GET /v0/dns-profiles/{dns_profile}` | admin | DNSProfile, by ID or name |
 | `PATCH /v0/dns-profiles/{dns_profile}` | admin | Any of `name`, `zone`, `api_token` and `acme_email`. A new zone or token is tested before it is saved and bumps `version` |
-| `DELETE /v0/dns-profiles/{dns_profile}` | admin | → the DNSProfile. `409` while a cluster uses it |
+| `DELETE /v0/dns-profiles/{dns_profile}` | admin | Delete a profile no cluster uses → `204`, no body. `409` while a cluster uses it |
 | `POST /v0/dns-profiles/{dns_profile}/check` | admin | Test now → DNSProfile. A failure is recorded in `test_error`, not returned as an error |
 | `POST /v0/dns-profiles/{dns_profile}/credentials` | admin | `{name, provider, zone, zone_id, api_token, acme_email, version}`. The only response with the token |
 
@@ -203,7 +209,7 @@ Instance admins only. A storage profile is a saved S3-compatible bucket and acce
 | `POST /v0/storage-profiles` | admin | `{name, provider, endpoint, region, bucket, prefix, path_style, access_key_id, secret_access_key}` → `201` StorageProfile. A failed test → `422` when the bucket refuses the values, or `503` when it can't be reached; `details.step` is `write`, `read`, `list` or `delete` |
 | `GET /v0/storage-profiles/{storage_profile}` | admin | StorageProfile, by ID or name |
 | `PATCH /v0/storage-profiles/{storage_profile}` | admin | Any of `name`, `endpoint`, `region`, `bucket`, `prefix`, `path_style`, `access_key_id` and `secret_access_key`. A change other than the name is tested before it is saved and bumps `version` |
-| `DELETE /v0/storage-profiles/{storage_profile}` | admin | → the StorageProfile. `409` while a cluster uses it |
+| `DELETE /v0/storage-profiles/{storage_profile}` | admin | Delete a profile no cluster uses → `204`, no body. `409` while a cluster uses it |
 | `POST /v0/storage-profiles/{storage_profile}/check` | admin | Test now → StorageProfile. A failure is recorded in `test_error`, not returned as an error |
 | `POST /v0/storage-profiles/{storage_profile}/credentials` | admin | `{name, provider, endpoint, region, bucket, prefix, path_style, access_key_id, secret_access_key, version}`. The only response with the secret |
 
@@ -215,7 +221,7 @@ Instance admins only. A storage profile is a saved S3-compatible bucket and acce
 | `POST /v0/clusters` | admin | Register: `{slug, name, admin_url, endpoint_url, runtime, domain, dns_profile, dns_records, storage_profile, stop_policy, archive_local_retention, archive_snapshot_name, docker_timeout, max_sandbox_cpu, max_sandbox_memory_mb, max_sandbox_disk_gb, idle_stop_minutes, destroy_if_idle_for, max_age, firecracker_vm_slots, firecracker_handshake_timeout, block_private_egress, admin_token, admin_ip}` → `201` ClusterDetail. `domain`, `dns_profile` and `storage_profile` (IDs or names) and `dns_records` are optional; `admin_ip` (optional) is an IP at which `admin_url`'s host answers, used for the registration checks only when that host doesn't resolve yet (TLS is still verified against the host name; `422` if `admin_url` already names an IP). With a domain and a DNS profile, registering creates the domain's records; `stop_policy` is `keep` or `archive`; `archive_local_retention` is `instant` (default), `1h`, `1d`, `7d` or `never`; `archive_snapshot_name` is `id` (default) or `name`. The advanced settings are optional and described under `PATCH` below; `block_private_egress` absent or `null` means on. A failed required check → `422` with the checks in `details`, or `503` when the cluster can't be reached; `archive` without a storage profile, or a bad policy, retention, name style or advanced setting, → `422` with the field in `details` |
 | `PATCH /v0/clusters/{cluster}` | admin | `{domain, dns_profile, dns_records, storage_profile, stop_policy, archive_local_retention, archive_snapshot_name, docker_timeout, max_sandbox_cpu, max_sandbox_memory_mb, max_sandbox_disk_gb, idle_stop_minutes, destroy_if_idle_for, max_age, firecracker_vm_slots, firecracker_handshake_timeout, block_private_egress, admin_token}`: change the settings; a profile `""` or `"none"` clears it, `dns_records` is `auto` or `off`, `stop_policy` is `keep` or `archive`. For an advanced setting, absent leaves it alone, `null` clears it (and `docker_timeout: null` restores `15m`). `docker_timeout` is 1m–2h; the size caps are at least 1 CPU, 1024 MB and 10 GB; `idle_stop_minutes` is a whole number; `destroy_if_idle_for` and `max_age` are durations of at most 720h; `firecracker_vm_slots` is 256–1024, Firecracker only, and at least the current value; `firecracker_handshake_timeout` is a duration from 1s to 2m, Firecracker only, and `null` restores AerolVM's 5s default. `block_private_egress` is `true` or `false`, and `null` restores the default, on ([Private networks](../clusters/advanced-settings.md#private-networks)). `admin_token` replaces the stored admin token, for one that was revoked or lost: it runs the registration checks with it first, and refuses with `422` and the checks in `details` (`503` when the cluster can't be reached) unless it is an admin token for team `*` that works at the cluster's admin URL. The old token is then revoked, best effort, and the `cluster.updated` event records only the last four characters of each. An empty body, a domain outside the profile's zone, a bad record mode, policy, retention, name style or advanced setting, `archive` without a profile, or clearing the profile while `archive` is set → `422`. → ClusterDetail |
 | `GET /v0/clusters/{cluster}` | admin | ClusterDetail, from the last check |
-| `DELETE /v0/clusters/{cluster}?force=true` | admin | Stop managing it → the Cluster. Refuses with `503` if its sandbox keys cannot be revoked, unless `force` is true |
+| `DELETE /v0/clusters/{cluster}?force=true` | admin | Stop managing it → `204`, no body. Refuses with `503` if its sandbox keys cannot be revoked, unless `force` is true |
 | `POST /v0/clusters/{cluster}/check` | admin | Run the checks now → ClusterDetail |
 | `GET /v0/clusters/{cluster}/node-settings` | admin | What every node must apply, with secrets: `{cluster_id, cluster, runtime, stop_policy, archive_local_retention, docker_timeout, max_sandbox_cpu, max_sandbox_memory_mb, max_sandbox_disk_gb, idle_stop_minutes, destroy_if_idle_for, max_age, firecracker_vm_slots, firecracker_handshake_timeout, block_private_egress, storage, dns}`. `runtime` is the create policy the node writes (`docker` or `firecracker`). The advanced settings are the values the node writes; `null` is off. `storage` is `null` or `{profile, version, endpoint, region, bucket, path_style, root_directory, access_key_id, secret_access_key}`; `dns` is `null` or `{profile, version, zone, domain, api_token, acme_email}` |
 | `GET /v0/clusters/{cluster}/health?days=30` | admin | `{cluster: {uptime, days}, nodes: [{name, uptime, days}]}`. A day has `date`, `uptime` (`null` with no samples), `samples` and `down_minutes`; `days` is 1–31 |
@@ -234,7 +240,7 @@ Instance admins only. A storage profile is a saved S3-compatible bucket and acce
 |---|---|---|
 | `GET /v0/nodes` | admin | `{data, pages}`. `cluster` and `role` (server, worker, ingress, mixed) take comma lists; `alive=true|false` keeps nodes with that liveness |
 | `GET /v0/nodes/{node}` | admin | Node |
-| `DELETE /v0/nodes/{node}?force=true` | admin | Drain, remove from the cluster, forget → the Node |
+| `DELETE /v0/nodes/{node}?force=true` | admin | Drain, remove from the cluster, forget → `204`, no body |
 | `POST /v0/nodes` | admin | `{name, url}`: record a node by URL only → `201` Node |
 | `PATCH /v0/nodes/{node}/settings` | admin | `{storage_profile, storage_version, dns_profile, dns_version, archive_retention, policy_runtime, advanced}`: the versions a node applied, a name or `null` for each profile, the `archive_local_retention` it applied with its storage (`null` counts as `instant`), the runtime its create policy allows (`docker`, `firecracker` or `null`), and `advanced` (`null` or the advanced settings it applied). A version below 1 with a profile, an unknown `policy_runtime`, or a bad advanced setting, → `422`; a node in no cluster → `409`. → the Node |
 
@@ -246,7 +252,7 @@ An account's tokens for the API. `?user=` (an ID or email) names another account
 |---|---|---|
 | `GET /v0/access-tokens` | signed in (not an API key) | `{data, pages}`, newest first, revoked ones included. Filter `status` (active, expired, revoked) |
 | `POST /v0/access-tokens` | signed in, not with a token | `{name, expires_in, user, current_password}` → `201` AccessToken plus `token`, shown only here. `expires_in` is like `90d` or `720h`; empty means never. `user` is optional, as `?user=`. `current_password` is the caller's own. A token can't create another (`403`); a disabled account gets `409` |
-| `DELETE /v0/access-tokens/{access_token}` | signed in (not an API key) | Revoke by ID or live name → the AccessToken. A token may revoke itself |
+| `DELETE /v0/access-tokens/{access_token}` | signed in (not an API key) | Revoke by ID or live name → `204`, no body. A token may revoke itself |
 
 ### Accounts
 
@@ -255,14 +261,14 @@ An account's tokens for the API. `?user=` (an ID or email) names another account
 | `GET /v0/users` | admin | `{data, pages}`. Filters: `status` (active, disabled), `role` (admin, user) |
 | `POST /v0/users` | admin | `{email, password, instance_admin}` → `201` User |
 | `GET /v0/users/{user}` | admin, or themselves | User |
-| `DELETE /v0/users/{user}` | admin | → the User |
+| `DELETE /v0/users/{user}` | admin | Remove an account → `204`, no body |
 | `POST /v0/users/{user}/suspension` | admin | Ends their sessions and revokes their access tokens → User |
-| `DELETE /v0/users/{user}/suspension` | admin | → User |
+| `DELETE /v0/users/{user}/suspension` | admin | Allow sign-in again → `204`, no body |
 | `PATCH /v0/users/{user}/password` | admin, or themselves | `{password, current_password}` → User. `current_password` is the caller's own, even when an admin changes someone else's |
 
 ### Organizations
 
-The member and API key routes act on the organization in the `Lewbox-Organization` header (its slug or ID). An API key acts for its own organization, so it can leave the header out; naming another organization gets `404`. Without either, the request gets `400`.
+Workspace routes name the organization in the path: `/v0/organizations/{organization}/…`, where `{organization}` is its slug or ID. An API key can reach only its own workspace's path; any other, unknown or malformed `{organization}` answers the same `404` `workspace not found`. `GET /v0/organization` is gone.
 
 | Route | Who | |
 |---|---|---|
@@ -270,36 +276,35 @@ The member and API key routes act on the organization in the `Lewbox-Organizatio
 | `POST /v0/organizations` | signed in | `{slug, name, owner, setup_token}` → `201` Organization. `slug` is generated from `name` when it is empty. An instance admin may set `owner` (an email or ID, default you) and gets no default subscription unless it uses a setup token. Anyone else becomes the owner (`owner` is `403`), gets the default plan in the default region when both exist, and must have sign-up `open` (active workspace) or `approval` (pending); `closed` is `403`. With `setup_token`, the workspace is active in any mode, subscribed to the link's plan in its region, and the link is consumed. At most 10 workspaces may be owned by one account (`422`, a quota) |
 | `GET /v0/organizations/{organization}` | its members, admins, its keys | Organization |
 | `PATCH /v0/organizations/{organization}` | owner or admin; status: admin | `{name}` renames. Instance admins can also set `{status}`; `status` is `active` or `suspended` → Organization |
-| `GET /v0/organization` | as for the header's, or the key's own | Organization |
-| `GET /v0/members` | its members, admins, its keys | `{data, pages}`. Filter `role` (owner, admin, member, viewer) |
-| `POST /v0/members` | owner or admin | `{email, role}` → `201` Member. Only owners add owners |
-| `PATCH /v0/members/{member}` | owner or admin | `{role}` → Member. `{member}` is an email, account ID or member ID. The last owner stays (`409`) |
-| `DELETE /v0/members/{member}` | owner or admin, or themselves | → the Member |
-| `GET /v0/admin-keys` | owner, admin, admins, its keys | `{data, pages}`, newest first, revoked ones included. Filter `status` (active, expired, revoked) |
-| `POST /v0/admin-keys` | owner or admin | `{name, expires_in, current_password}` → `201` AdminKey plus `token`, shown only here. `expires_in` is like `90d` or `720h`; empty means never. `current_password` is the caller's own |
-| `DELETE /v0/admin-keys/{admin_key}` | owner or admin | Revoke by ID or live name → the AdminKey |
-| `GET /v0/sandbox-keys` | its members, admins, its keys | `{data, pages}`, newest first, revoked ones included. Filter `status` (active, expired, revoked) |
-| `POST /v0/sandbox-keys` | owner, admin or member, admins, its keys | `{name, region, expires_in}` → `201` NewSandboxKey, with the `avm_…` token shown only here. `region` defaults to the workspace's region; `expires_in` is `90d` (the default), `never` or a duration such as `30d`. `403` if the organization is pending or suspended, `409` if the region is not ready or the new quota has not been pushed successfully yet ("still being set up"); an unsubscribed region is `404`. A cluster failure is `503` and stores nothing |
-| `DELETE /v0/sandbox-keys/{sandbox_key}` | owner, admin or member (members only their own), admins, its keys | Revoke the upstream token, then mark it → SandboxKey. A cluster failure is `503` and the key stays live |
+| `GET /v0/organizations/{organization}/members` | its members, admins, its keys | `{data, pages}`. Filter `role` (owner, admin, member, viewer) |
+| `POST /v0/organizations/{organization}/members` | owner or admin | `{email, role}` → `201` Member. Only owners add owners |
+| `PATCH /v0/organizations/{organization}/members/{member}` | owner or admin | `{role}` → Member. `{member}` is an email, account ID or member ID. The last owner stays (`409`) |
+| `DELETE /v0/organizations/{organization}/members/{member}` | owner or admin, or themselves | Remove a member → `204`, no body |
+| `GET /v0/organizations/{organization}/admin-keys` | owner, admin, admins, its keys | `{data, pages}`, newest first, revoked ones included. Filter `status` (active, expired, revoked) |
+| `POST /v0/organizations/{organization}/admin-keys` | owner or admin | `{name, expires_in, current_password}` → `201` AdminKey plus `token`, shown only here. `expires_in` is like `90d` or `720h`; empty means never. `current_password` is the caller's own |
+| `DELETE /v0/organizations/{organization}/admin-keys/{admin_key}` | owner or admin | Revoke by ID or live name → `204`, no body |
+| `GET /v0/organizations/{organization}/sandbox-keys` | its members, admins, its keys | `{data, pages}`, newest first, revoked ones included. Filter `status` (active, expired, revoked) |
+| `POST /v0/organizations/{organization}/sandbox-keys` | owner, admin or member, admins, its keys | `{name, region, expires_in}` → `201` NewSandboxKey, with the `avm_…` token shown only here. `region` defaults to the workspace's region; `expires_in` is `90d` (the default), `never` or a duration such as `30d`. `403` if the organization is pending or suspended, `409` if the region is not ready or the new quota has not been pushed successfully yet ("still being set up"); an unsubscribed region is `404`. A cluster failure is `503` and stores nothing |
+| `DELETE /v0/organizations/{organization}/sandbox-keys/{sandbox_key}` | owner, admin or member (members only their own), admins, its keys | Revoke the upstream token, then mark it → `204`, no body. A cluster failure is `503` and the key stays live |
 
 "Admin" in the **Who** column is an instance admin, who can do everything in every organization. An API key can never change members or admin keys, but it can list, create and revoke sandbox keys for its own organization. It gets `403` on every route outside that organization (clusters, nodes, accounts, plans, settings). A suspended or pending organization's keys get `403`; its members can only read, and it cannot mint sandbox keys (`403`).
 
 ### Sandboxes and usage
 
-These routes take the organization as `?org={slug}` when present, otherwise in the `Lewbox-Organization` header. An instance admin with neither sees the whole fleet. Another organization's sandbox is always `404`, never `403`.
+Workspace-scoped routes live under `/v0/organizations/{organization}/…`. The same operations also exist as all-workspace routes for an instance admin across every workspace: `GET /v0/sandboxes`, `POST /v0/sandboxes/{sandbox}/stop`, `DELETE /v0/sandboxes/{sandbox}`, `GET /v0/snapshots`, `DELETE /v0/snapshots/{snapshot}`, `GET /v0/archives/{archive}`, `POST /v0/archives/{archive}/restore`, `DELETE /v0/archives/{archive}`, `GET /v0/usage` and `GET /v0/regions`. Those take no workspace; anyone else gets `400` `choose a workspace` (`GET /v0/regions` still answers a signed-in customer with an empty list). The `?org=` query parameter is gone and the all-workspace routes refuse it with `400`. Another organization's sandbox is always `404`, never `403`.
 
 | Route | Who | |
 |---|---|---|
-| `GET /v0/sandboxes` | its members, admins, its keys | `{data, pages}`, not-gone only, newest first. `region`, `status` and `organization` (admins) take comma lists; `org` is the workspace scope |
-| `POST /v0/sandboxes/{sandbox}/stop?region={slug}` | owner, admin or member, admins, its keys | Stop on the cluster, then update the mirror → Sandbox. `region` picks the cluster when the ID is not unique |
-| `DELETE /v0/sandboxes/{sandbox}?region={slug}` | same | Delete on the cluster, then mark it gone → Sandbox |
-| `GET /v0/snapshots` | its members, admins, its keys | `{data, pages, summary?, partial_nodes: [node]}`. One list of the workspace's snapshots and archived sandboxes, newest first, each with its `kind` (`snapshot` or `archive`). Filters: `kind`, `region`, `organization` (admins) and `status` (pending, pushing, active, error). `summary=include` adds totals over the whole filtered set, before paging. On a region running AerolVM v0.7.11 or later the snapshots are read once for the whole cluster: `node` is `null` on every plain snapshot, and `partial_nodes` names the region slug when a node did not answer; on an older region each node is asked, `node` names the member that listed a plain snapshot, and `partial_nodes` names the nodes. `partial_nodes` covers only the snapshot half; archives come from the database and are never partial. Without `org`, an instance admin gets every workspace's. Cached for 30 s |
-| `DELETE /v0/snapshots/{snapshot}?region={slug}` | owner, admin or member, admins, its keys | Delete on the cluster with a short-lived team token, then revoke it → Snapshot. An `archive-…` name is `422`: delete it through the archive routes |
-| `GET /v0/archives/{archive}` | its members, admins, its keys | The archive as a Snapshot of `kind: "archive"`. Another workspace's is `404`, like a missing one; a non-UUID ID is `404` too |
-| `POST /v0/archives/{archive}/restore` | owner, admin or member, admins, its keys | Create a new sandbox from the archive's registry ref, with its name, tags and size, and the tag `lewbox.restored_from=<old sandbox id>` → `{archive, sandbox}` where `archive` is a Snapshot. The archive is kept. `403` if the workspace is suspended; `409` if it has no subscription in that region or the archive is not `active`; `422` if the region's plan limit is reached |
-| `DELETE /v0/archives/{archive}` | same | Delete the snapshot and its keys in the bucket, then mark the row deleted → the Snapshot as it was before the delete, still with its `active`, `error` or `pending` status. The stored `deleted` state is never returned |
-| `GET /v0/usage?from={date}&to={date}&granularity=hour\|day&org={slug}` | its members, admins, its keys | `Usage`: one bucket per hour or day, zero-filled. `to` defaults to now, `from` to 30 days before; at most 400 days |
-| `GET /v0/limits` | its members, admins, its keys | `LimitsReport`: one entry per subscribed region, with its plan, limits, live use, quota and last push |
+| `GET /v0/organizations/{organization}/sandboxes` | its members, admins, its keys | `{data, pages}`, not-gone only, newest first. `region`, `status` and `organization` (admins) take comma lists |
+| `POST /v0/organizations/{organization}/sandboxes/{sandbox}/stop?region={slug}` | owner, admin or member, admins, its keys | Stop on the cluster, then update the mirror → Sandbox. `region` picks the cluster when the ID is not unique |
+| `DELETE /v0/organizations/{organization}/sandboxes/{sandbox}?region={slug}` | same | Delete on the cluster, then mark it gone → `204`, no body |
+| `GET /v0/organizations/{organization}/snapshots` | its members, admins, its keys | `{data, pages, summary?, partial_nodes: [node]}`. One list of the workspace's snapshots and archived sandboxes, newest first, each with its `kind` (`snapshot` or `archive`). Filters: `kind`, `region`, `organization` (admins) and `status` (pending, pushing, active, error). `summary=include` adds totals over the whole filtered set, before paging. On a region running AerolVM v0.7.11 or later the snapshots are read once for the whole cluster: `node` is `null` on every plain snapshot, and `partial_nodes` names the region slug when a node did not answer; on an older region each node is asked, `node` names the member that listed a plain snapshot, and `partial_nodes` names the nodes. `partial_nodes` covers only the snapshot half; archives come from the database and are never partial. Cached for 30 s |
+| `DELETE /v0/organizations/{organization}/snapshots/{snapshot}?region={slug}` | owner, admin or member, admins, its keys | Delete on the cluster with a short-lived team token, then revoke it → `204`, no body. An `archive-…` name is `422`: delete it through the archive routes |
+| `GET /v0/organizations/{organization}/archives/{archive}` | its members, admins, its keys | The archive as a Snapshot of `kind: "archive"`. Another workspace's is `404`, like a missing one; a non-UUID ID is `404` too |
+| `POST /v0/organizations/{organization}/archives/{archive}/restore` | owner, admin or member, admins, its keys | Create a new sandbox from the archive's registry ref, with its name, tags and size, and the tag `lewbox.restored_from=<old sandbox id>` → `{archive, sandbox}` where `archive` is a Snapshot. The archive is kept. `403` if the workspace is suspended; `409` if it has no subscription in that region or the archive is not `active`; `422` if the region's plan limit is reached |
+| `DELETE /v0/organizations/{organization}/archives/{archive}` | same | Delete the snapshot and its keys in the bucket, then mark the row deleted → `204`, no body |
+| `GET /v0/organizations/{organization}/usage?from={date}&to={date}&granularity=hour\|day` | its members, admins, its keys | `Usage`: one bucket per hour or day, zero-filled. `to` defaults to now, `from` to 30 days before; at most 400 days |
+| `GET /v0/organizations/{organization}/limits` | its members, admins, its keys | `LimitsReport`: one entry per subscribed region, with its plan, limits, live use, quota and last push |
 
 Suspending an organization pushes a blocking quota where it has used compute and stops its running sandboxes on the next sync pass; the sync also stops sandboxes in a region it is no longer subscribed to. Stopped sandboxes still count against limits, as AerolVM counts them.
 
@@ -307,7 +312,7 @@ Snapshots and archived sandboxes share one list and one status vocabulary. The s
 
 ### Snapshot summary
 
-`GET /v0/snapshots?summary=include` adds a `summary` object over every snapshot the filters kept, before paging:
+`GET /v0/organizations/{organization}/snapshots?summary=include` (and the all-workspace `GET /v0/snapshots?summary=include`) adds a `summary` object over every snapshot the filters kept, before paging:
 
 ```json
 {
@@ -331,13 +336,13 @@ Snapshots and archived sandboxes share one list and one status vocabulary. The s
 
 ### Subscriptions
 
-The organization comes from the `Lewbox-Organization` header. Only instance admins change them; members may list them.
+The organization is in the path. Only instance admins change them; members may list them.
 
 | Route | Who | |
 |---|---|---|
-| `GET /v0/subscriptions` | its members, admins, its keys | `{data: [Subscription]}`, by region slug |
-| `PATCH /v0/subscriptions/{region}` | admin | `{plan, max_sandboxes, max_vcpus, max_memory_mb}` → Subscription. `{region}` is a cluster slug or ID; `plan` is a slug or ID. A workspace is in at most one region, so a different region is `409` (remove the current one first); the same region changes the plan. An absent override keeps the current one (`null` on a create), `null` clears it to the plan's; `0` is refused. Pushes the quota at once (best effort) |
-| `DELETE /v0/subscriptions/{region}?force=true` | admin | Unsubscribe → the Subscription. Revokes the organization's live keys there (refusing with `503` unless `force`), pushes the blocking quota and stops its running sandboxes |
+| `GET /v0/organizations/{organization}/subscriptions` | its members, admins, its keys | `{data: [Subscription]}`, by region slug |
+| `PATCH /v0/organizations/{organization}/subscriptions/{region}` | admin | `{plan, max_sandboxes, max_vcpus, max_memory_mb}` → Subscription. `{region}` is a cluster slug or ID; `plan` is a slug or ID. A workspace is in at most one region, so a different region is `409` (remove the current one first); the same region changes the plan. An absent override keeps the current one (`null` on a create), `null` clears it to the plan's; `0` is refused. Pushes the quota at once (best effort) |
+| `DELETE /v0/organizations/{organization}/subscriptions/{region}?force=true` | admin | Unsubscribe → `204`, no body. Revokes the organization's live keys there (refusing with `503` unless `force`), pushes the blocking quota and stops its running sandboxes |
 
 ### Docs
 

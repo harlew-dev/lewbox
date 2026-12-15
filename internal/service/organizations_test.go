@@ -275,18 +275,23 @@ func TestAdminKeys(t *testing.T) {
 	if err != nil || me.Via != "admin_key" || me.Organization == nil || me.Organization.Slug != "acme" || me.AdminKey == nil || me.AdminKey.Name != "backend" {
 		t.Fatalf("me = %+v, %v", me, err)
 	}
-	if org, err := s.GetOrganization(kctx, ""); err != nil || org.Slug != "acme" {
-		t.Fatalf("key's own organization = %+v, %v", org, err)
+	if org, err := s.GetOrganization(kctx, "acme"); err != nil || org.Slug != "acme" {
+		t.Fatalf("key's organization = %+v, %v", org, err)
 	}
-	if list, err := s.ListMembers(kctx, ListMembersRequest{Org: ""}); err != nil || len(list.Data) != 4 {
+	if _, err := s.GetOrganization(kctx, ""); err == nil {
+		t.Fatal("an admin key with no workspace named was defaulted")
+	} else if se := wantCode(t, err, CodeBadRequest); !strings.Contains(se.Message, "choose a workspace") {
+		t.Errorf("empty organization error = %q", se.Message)
+	}
+	if list, err := s.ListMembers(kctx, ListMembersRequest{Org: "acme"}); err != nil || len(list.Data) != 4 {
 		t.Fatalf("key lists members = %+v, %v", list, err)
 	}
 	if keys, err := s.ListAdminKeys(kctx, ListAdminKeysRequest{Org: "acme"}); err != nil || len(keys.Data) != 1 || keys.Data[0].LastUsedAt == nil {
 		t.Fatalf("key lists keys = %+v, %v", keys, err)
 	}
-	_, err = s.CreateAdminKey(kctx, "", CreateAdminKeyRequest{Name: "another"})
+	_, err = s.CreateAdminKey(kctx, "acme", CreateAdminKeyRequest{Name: "another"})
 	wantCode(t, err, CodeForbidden)
-	_, err = s.AddMember(kctx, "", AddMemberRequest{Email: "outsider@example.com"})
+	_, err = s.AddMember(kctx, "acme", AddMemberRequest{Email: "outsider@example.com"})
 	wantCode(t, err, CodeForbidden)
 
 	// It is confined to its organization's routes.

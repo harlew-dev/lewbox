@@ -1,6 +1,8 @@
 ---
 title: Run with Docker
 description: Run the orchestrator, web console and docs in one container, and keep their data in a volume.
+order: 4
+section: Set up
 ---
 
 The `Dockerfile` in the repository builds the whole orchestrator: the API, the web console and this documentation in one binary. Docker Compose runs it with one command.

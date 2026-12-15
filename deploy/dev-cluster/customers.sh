@@ -55,14 +55,18 @@ cleanup() {
 ORIGINAL=$(admin GET /v0/settings | jq -c '{signup, default_plan, default_region}')
 trap cleanup EXIT
 
-# A customer: a browser session cookie, and their organization in the header.
+# A customer: a browser session cookie and their workspace in the path.
 declare -A ORG KEY
 # Cookie writes need the session's CSRF token, which sign-in and sign-up return.
 csrf() { cat "$JAR/$1.csrf" 2>/dev/null || true; }
 cust() {
 	local who="$1" m="$2" p="$3" out
 	shift 3
-	out=$(curl -fsS -X "$m" -b "$JAR/$who" -c "$JAR/$who" -H 'Content-Type: application/json' -H "Lewbox-Organization: ${ORG[$who]:-}" -H "X-CSRF-Token: $(csrf "$who")" "$API$p" "$@") || return
+	case $p in
+	/v0/members* | /v0/admin-keys* | /v0/sandbox-keys* | /v0/sandboxes* | /v0/snapshots* | /v0/archives* | /v0/usage* | /v0/limits* | /v0/subscriptions* | /v0/regions*)
+		p="/v0/organizations/${ORG[$who]}${p#/v0}" ;;
+	esac
+	out=$(curl -fsS -X "$m" -b "$JAR/$who" -c "$JAR/$who" -H 'Content-Type: application/json' -H "X-CSRF-Token: $(csrf "$who")" "$API$p" "$@") || return
 	case $p in /v0/auth/session | /v0/auth/signup) jq -r '.csrf_token // empty' <<<"$out" >"$JAR/$who.csrf" ;; esac
 	printf '%s\n' "$out"
 }
@@ -103,7 +107,7 @@ new_customer() {
 	local who="$1" region="$2" email="$1-$RUN@e2e.dev"
 	admin POST /v0/users -d "{\"email\":\"$email\",\"password\":\"customer-password-123\"}" >/dev/null
 	admin POST /v0/organizations -d "{\"slug\":\"$who-$RUN\",\"name\":\"$who workspace\",\"owner\":\"$email\"}" >/dev/null
-	[[ -z $region ]] || admin PATCH "/v0/subscriptions/$region" -H "Lewbox-Organization: $who-$RUN" -d "{\"plan\":\"$plan\"}" >/dev/null
+	[[ -z $region ]] || admin PATCH "/v0/organizations/$who-$RUN/subscriptions/$region" -d "{\"plan\":\"$plan\"}" >/dev/null
 	cust "$who" POST /v0/auth/session -d "{\"email\":\"$email\",\"password\":\"customer-password-123\"}" >/dev/null
 }
 
@@ -146,10 +150,10 @@ step "a customer gets no region until the operator assigns one"
 new_customer c ""
 ORG[c]="c-$RUN"
 expect "c sees no regions" '.data == []' "$(cust c GET /v0/regions)"
-c_code=$(code -X POST -b "$JAR/c" -H "Lewbox-Organization: ${ORG[c]}" -H "X-CSRF-Token: $(csrf c)" -H 'Content-Type: application/json' \
-	"$API/v0/sandbox-keys" -d "{\"name\":\"e2e\",\"region\":\"$CLUSTER\"}")
+c_code=$(code -X POST -b "$JAR/c" -H "X-CSRF-Token: $(csrf c)" -H 'Content-Type: application/json' \
+	"$API/v0/organizations/${ORG[c]}/sandbox-keys" -d "{\"name\":\"e2e\",\"region\":\"$CLUSTER\"}")
 [[ $c_code == 404 ]] && pass "c can't create a key in a region it has no plan in (404, the region is hidden)" || fail "c's key got $c_code, want 404"
-sub=$(admin PATCH "/v0/subscriptions/$CLUSTER" -H "Lewbox-Organization: ${ORG[c]}" -d "{\"plan\":\"$plan\"}")
+sub=$(admin PATCH "/v0/organizations/${ORG[c]}/subscriptions/$CLUSTER" -d "{\"plan\":\"$plan\"}")
 expect "the operator subscribed c in $CLUSTER" ".region.slug == \"$CLUSTER\" and .plan.slug == \"$plan\" and .limits.sandboxes == 2" "$sub"
 expect "c sees the region now" "[.data[] | select(.slug == \"$CLUSTER\" and .plan.slug == \"$plan\")] | length == 1" "$(cust c GET /v0/regions)"
 k=$(cust c POST /v0/sandbox-keys -d "{\"name\":\"e2e\"}")
@@ -184,7 +188,7 @@ step "Lewbox mirrors it for a, and only for a"
 eventually 60 "a's sandbox list has it" has_sandbox a "$id1"
 expect "b's list doesn't" "[.data[] | select(.id == \"$id1\")] | length == 0" "$(sandboxes_of b)"
 [[ $(avm b GET "/v1/sandboxes/$id1" -o /dev/null -w '%{http_code}') == 404 ]] && pass "b's key gets 404 for a's sandbox" || fail "b reached a's sandbox"
-[[ $(code -X POST -b "$JAR/b" -H "Lewbox-Organization: ${ORG[b]}" -H "X-CSRF-Token: $(csrf b)" "$API/v0/sandboxes/$id1/stop?region=$CLUSTER") == 404 ]] && pass "b can't stop it through Lewbox" || fail "b stopped a's sandbox"
+[[ $(code -X POST -b "$JAR/b" -H "X-CSRF-Token: $(csrf b)" "$API/v0/organizations/${ORG[b]}/sandboxes/$id1/stop?region=$CLUSTER") == 404 ]] && pass "b can't stop it through Lewbox" || fail "b stopped a's sandbox"
 
 step "a snapshots a sandbox with its key; Lewbox lists it for a, and a deletes it"
 snapname="snap-$RUN"
@@ -216,8 +220,8 @@ has_snapshot() { cust "$1" GET "/v0/snapshots?region=$CLUSTER" | jq -e "[.data[]
 eventually 60 "Lewbox lists it for a" has_snapshot a
 expect "b's snapshot list doesn't have it" "[.data[] | select(.name == \"$snapname\")] | length == 0" "$(cust b GET "/v0/snapshots?region=$CLUSTER")"
 del_code=$(curl -s -o "$JAR/deleted" -w '%{http_code}' -X DELETE -b "$JAR/a" -c "$JAR/a" \
-	-H "Lewbox-Organization: ${ORG[a]}" -H "X-CSRF-Token: $(csrf a)" "$API/v0/snapshots/$snapname?region=$CLUSTER")
-[[ $del_code == 200 ]] && pass "a deleted it through Lewbox" || { cat "$JAR/deleted" >&2; fail "delete got $del_code, want 200"; }
+	-H "X-CSRF-Token: $(csrf a)" "$API/v0/organizations/${ORG[a]}/snapshots/$snapname?region=$CLUSTER")
+[[ $del_code == 204 && ! -s "$JAR/deleted" ]] && pass "a deleted it through Lewbox (204, no body)" || { cat "$JAR/deleted" >&2; fail "delete got $del_code, want 204 with no body"; }
 snapshot_gone() { avm a GET /v1/snapshots | jq -e "[.snapshots[] | select(.name == \"$snapname\")] | length == 0"; }
 eventually 30 "the cluster no longer lists it" snapshot_gone
 if [[ -n ${LEWBOX_DEV_NON_ADMIN_URL:-} ]]; then

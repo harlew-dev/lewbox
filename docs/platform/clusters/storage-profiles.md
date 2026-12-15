@@ -1,6 +1,8 @@
 ---
 title: Storage profiles
 description: Save an S3-compatible bucket and access key once and test it, so a cluster can archive stopped sandboxes without the secret being typed on every machine.
+order: 7
+section: Clusters
 ---
 
 A **storage profile** is a saved S3-compatible bucket, endpoint, region, path style and access key. Lewbox tests it when you save it, seals the secret access key with the instance keyring, and shows only its last four characters afterwards.

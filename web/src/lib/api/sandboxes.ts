@@ -1,24 +1,40 @@
 import type { Sandbox, SandboxList, SandboxListQuery } from '../../types/sandbox'
 import { query, ref, request, toPage, type PageBody } from './client'
 
-// The organization goes in the header and, for instance admins who see
-// every organization, in ?org= too. Without one an admin sees the fleet.
-export async function listSandboxes(filter: SandboxListQuery = {}): Promise<SandboxList> {
-  return toPage(
-    await request<PageBody<Sandbox>>(`/v0/sandboxes${query({ ...filter })}`, { org: filter.org }),
-  )
+// An empty workspace lists every workspace's sandboxes through the
+// all-workspace route, for an instance admin.
+export async function listSandboxes(
+  org: string | undefined,
+  filter: SandboxListQuery = {},
+): Promise<SandboxList> {
+  if (org) {
+    return toPage(
+      await request<PageBody<Sandbox>>(`/v0/organizations/${ref(org)}/sandboxes${query(filter)}`),
+    )
+  }
+  return toPage(await request<PageBody<Sandbox>>(`/v0/sandboxes${query(filter)}`))
 }
 
-export function stopSandbox(sandbox: Pick<Sandbox, 'id' | 'region'>, org?: string): Promise<Sandbox> {
+export function stopSandbox(org: string | undefined, sandbox: Pick<Sandbox, 'id' | 'region'>): Promise<Sandbox> {
+  if (org) {
+    return request<Sandbox>(
+      `/v0/organizations/${ref(org)}/sandboxes/${ref(sandbox.id)}/stop${query({ region: sandbox.region })}`,
+      { method: 'POST' },
+    )
+  }
   return request<Sandbox>(`/v0/sandboxes/${ref(sandbox.id)}/stop${query({ region: sandbox.region })}`, {
     method: 'POST',
-    org,
   })
 }
 
-export function deleteSandbox(sandbox: Pick<Sandbox, 'id' | 'region'>, org?: string): Promise<Sandbox> {
-  return request<Sandbox>(`/v0/sandboxes/${ref(sandbox.id)}${query({ region: sandbox.region })}`, {
+export function deleteSandbox(org: string | undefined, sandbox: Pick<Sandbox, 'id' | 'region'>): Promise<void> {
+  if (org) {
+    return request<void>(
+      `/v0/organizations/${ref(org)}/sandboxes/${ref(sandbox.id)}${query({ region: sandbox.region })}`,
+      { method: 'DELETE' },
+    )
+  }
+  return request<void>(`/v0/sandboxes/${ref(sandbox.id)}${query({ region: sandbox.region })}`, {
     method: 'DELETE',
-    org,
   })
 }

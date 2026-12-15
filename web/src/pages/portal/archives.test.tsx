@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-import { acme, acmeMembership, customerUser, json, renderApp, stubAPI } from '../../test/render'
+import { acme, acmeMembership, customerUser, json, noContent, renderApp, stubAPI } from '../../test/render'
 
 const archive = {
   id: '01a1cb34-29a5-74c3-9691-5394d021b0aa',
@@ -32,12 +32,12 @@ function stub(list: unknown[], stop_policy = 'archive', member = acmeMembership)
   return stubAPI(
     {
       'GET /v0/organizations/acme': () => json(200, member.role === 'viewer' ? { ...acme, role: 'viewer' } : acme),
-      'GET /v0/regions': () => json(200, { data: [region(stop_policy)] }),
-      'GET /v0/snapshots': () => json(200, { data: list, partial_nodes: [] }),
-      'GET /v0/sandboxes': () => json(200, { data: [] }),
-      [`POST /v0/archives/${archive.id}/restore`]: () =>
+      'GET /v0/organizations/acme/regions': () => json(200, { data: [region(stop_policy)] }),
+      'GET /v0/organizations/acme/snapshots': () => json(200, { data: list, partial_nodes: [] }),
+      'GET /v0/organizations/acme/sandboxes': () => json(200, { data: [] }),
+      [`POST /v0/organizations/acme/archives/${archive.id}/restore`]: () =>
         json(200, { archive, sandbox: { id: 'sb-new-1', name: 'builder', status: 'starting', region: 'eu-west' } }),
-      [`DELETE /v0/archives/${archive.id}`]: () => json(200, archive),
+      [`DELETE /v0/organizations/acme/archives/${archive.id}`]: () => noContent(),
     },
     customerUser,
     [member],
@@ -59,7 +59,7 @@ describe('Archived sandboxes in the Snapshots tab', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Restore sandbox' }))
     expect(await screen.findByText('sb-new-1')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Copy sb-new-1' })).toBeInTheDocument()
-    expect(calls.find((call) => call.method === 'POST')).toMatchObject({ org: 'acme' })
+    expect(calls.find((call) => call.method === 'POST')).toMatchObject({ url: '/v0/organizations/acme/archives/01a1cb34-29a5-74c3-9691-5394d021b0aa/restore' })
   })
 
   it('deletes an archive after confirmation', async () => {
@@ -67,11 +67,11 @@ describe('Archived sandboxes in the Snapshots tab', () => {
     const calls = stubAPI(
       {
         'GET /v0/organizations/acme': () => json(200, acme),
-        'GET /v0/regions': () => json(200, { data: [region('archive')] }),
-        'GET /v0/snapshots': () => json(200, { data: gone ? [] : [archive], partial_nodes: [] }),
-        [`DELETE /v0/archives/${archive.id}`]: () => {
+        'GET /v0/organizations/acme/regions': () => json(200, { data: [region('archive')] }),
+        'GET /v0/organizations/acme/snapshots': () => json(200, { data: gone ? [] : [archive], partial_nodes: [] }),
+        [`DELETE /v0/organizations/acme/archives/${archive.id}`]: () => {
           gone = true
-          return json(200, archive)
+          return noContent()
         },
       },
       customerUser,
@@ -81,7 +81,7 @@ describe('Archived sandboxes in the Snapshots tab', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Delete builder' }))
     expect(calls.some((call) => call.method === 'DELETE')).toBe(false)
     fireEvent.click(await screen.findByRole('button', { name: 'Delete archive' }))
-    await waitFor(() => expect(calls.find((call) => call.method === 'DELETE')).toMatchObject({ org: 'acme' }))
+    await waitFor(() => expect(calls.find((call) => call.method === 'DELETE')).toMatchObject({ url: '/v0/organizations/acme/archives/01a1cb34-29a5-74c3-9691-5394d021b0aa' }))
     expect(await screen.findByText('No snapshots')).toBeInTheDocument()
   })
 

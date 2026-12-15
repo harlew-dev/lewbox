@@ -1,6 +1,8 @@
 ---
 title: Register an existing cluster
 description: Bring an AerolVM cluster you set up without Lewbox under Lewbox's management with an admin token.
+order: 3
+section: Clusters
 ---
 
 If you already run an AerolVM cluster, you don't need `lewbox install`. Give Lewbox an admin token and the cluster's URLs.

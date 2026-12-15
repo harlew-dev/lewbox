@@ -1,6 +1,8 @@
 ---
 title: Concepts
 description: The few ideas Lewbox is built on — orchestrator, cluster, node, account, context — and how they fit together.
+order: 3
+section: Get started
 ---
 
 Lewbox sits **next to** your AerolVM clusters, not in front of them. Your customers' apps talk to the clusters directly. Lewbox installs and registers the clusters, checks them, and handles customer accounts, workspaces (each on a plan in one region), keys, usage and monitoring around them.

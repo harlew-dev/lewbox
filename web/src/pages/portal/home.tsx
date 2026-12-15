@@ -43,13 +43,13 @@ const historyDays = 90
 function Home() {
   const { org } = usePortalOrg()
   const usage = useLoad(`usage:${org.slug}:${historyDays}`, () =>
-    api.getUsage({ org: org.slug, from: daysAgo(historyDays), granularity: 'day' }),
+    api.getUsage(org.slug, { from: daysAgo(historyDays), granularity: 'day' }),
   )
   const sandboxes = useLoad(`sandboxes:${org.slug}:count`, () =>
-    api.listSandboxes({ org: org.slug, per_page: 1 }),
+    api.listSandboxes(org.slug, { per_page: 1 }),
   )
   const running = useLoad(`sandboxes:${org.slug}:running`, () =>
-    api.listSandboxes({ org: org.slug, status: ['started'], per_page: 1 }),
+    api.listSandboxes(org.slug, { status: ['started'], per_page: 1 }),
   )
   // Once the dashboard is opened it stays: a new sandbox while getting
   // started turns the last step green rather than swapping the page.
@@ -106,7 +106,7 @@ function GetStarted({ onDone }: { onDone: () => void }) {
   const regions = useLoad(`regions:${org.slug}`, () => api.listRegions(org.slug))
   const sandboxes = useLoad(
     `sandboxes:${org.slug}:first`,
-    () => api.listSandboxes({ org: org.slug, per_page: 1 }),
+    () => api.listSandboxes(org.slug, { per_page: 1 }),
     { every: (data) => (data?.data.some((sandbox) => sandbox.status === 'creating') ? 5_000 : 0) },
   )
   const [createOpen, setCreateOpen] = useState(false)

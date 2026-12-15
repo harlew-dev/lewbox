@@ -102,7 +102,7 @@ func newRegionCmd(a *app) *cobra.Command {
 	list := &cobra.Command{
 		Use:     "list",
 		Aliases: []string{"ls"},
-		Short:   "List regions (GET /v0/regions)",
+		Short:   "List regions (GET /v0/organizations/{organization}/regions)",
 		Args:    usageArgs(cobra.NoArgs),
 		RunE: a.callOrg(func(ctx context.Context, b backend.Backend, org string, _ []string) (any, error) {
 			return b.ListRegions(ctx, org)
@@ -168,7 +168,7 @@ func newSubscriptionCmd(a *app) *cobra.Command {
 	list := &cobra.Command{
 		Use:     "list",
 		Aliases: []string{"ls"},
-		Short:   "List an organization's subscriptions (GET /v0/subscriptions)",
+		Short:   "List an organization's subscriptions (GET /v0/organizations/{organization}/subscriptions)",
 		Args:    usageArgs(cobra.NoArgs),
 		RunE: a.callOrg(func(ctx context.Context, b backend.Backend, org string, _ []string) (any, error) {
 			return b.ListSubscriptions(ctx, org)
@@ -178,7 +178,7 @@ func newSubscriptionCmd(a *app) *cobra.Command {
 	var setPlan, setSandboxes, setVcpus, setMemory string
 	set := &cobra.Command{
 		Use:   "set <region>",
-		Short: "Create or change a subscription (PATCH /v0/subscriptions/{region})",
+		Short: "Create or change a subscription (PATCH /v0/organizations/{organization}/subscriptions/{region})",
 		Args:  usageArgs(cobra.ExactArgs(1)),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if !cmd.Flags().Changed("plan") {
@@ -209,13 +209,13 @@ func newSubscriptionCmd(a *app) *cobra.Command {
 	remove := &cobra.Command{
 		Use:     "remove <region>",
 		Aliases: []string{"rm", "delete"},
-		Short:   "Remove a subscription and block the organization there (DELETE /v0/subscriptions/{region})",
+		Short:   "Remove a subscription and block the organization there (DELETE /v0/organizations/{organization}/subscriptions/{region})",
 		Args:    usageArgs(cobra.ExactArgs(1)),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := a.confirm(fmt.Sprintf("Remove the plan in %q? Its keys there stop working.", args[0])); err != nil {
 				return err
 			}
-			return a.callOrg(func(ctx context.Context, b backend.Backend, org string, args []string) (any, error) {
+			return a.callOrgDelete("Removed", "subscription", func(ctx context.Context, b backend.Backend, org string, args []string) error {
 				return b.DeleteSubscription(ctx, org, args[0], force)
 			})(cmd, args)
 		},
@@ -328,7 +328,7 @@ func newPlanCmd(a *app) *cobra.Command {
 			if err := a.confirm(fmt.Sprintf("Delete plan %q?", args[0])); err != nil {
 				return err
 			}
-			return a.call(func(ctx context.Context, b backend.Backend, args []string) (any, error) {
+			return a.callDelete("Deleted", "plan", func(ctx context.Context, b backend.Backend, args []string) error {
 				return b.DeletePlan(ctx, args[0])
 			})(cmd, args)
 		},

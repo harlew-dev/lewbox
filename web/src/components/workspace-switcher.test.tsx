@@ -16,10 +16,10 @@ function stubPortal(organizations = [acmeMembership, beta]) {
   return stubAPI(
     {
       'GET /v0/organizations/acme': () => json(200, acme),
-      'GET /v0/usage': () => json(200, emptyUsage),
-      'GET /v0/sandboxes': () => json(200, { data: [] }),
-      'GET /v0/sandbox-keys': () => json(200, { data: [] }),
-      'GET /v0/regions': () => json(200, { data: [] }),
+      'GET /v0/organizations/acme/usage': () => json(200, emptyUsage),
+      'GET /v0/organizations/acme/sandboxes': () => json(200, { data: [] }),
+      'GET /v0/organizations/acme/sandbox-keys': () => json(200, { data: [] }),
+      'GET /v0/organizations/acme/regions': () => json(200, { data: [] }),
       'GET /v0/profile': () => json(200, { user: customerUser, organizations, via: 'session' }),
     },
     customerUser,
@@ -60,10 +60,10 @@ describe('WorkspaceSwitcher', () => {
       {
         'GET /v0/organizations/acme': () => json(200, acme),
         'GET /v0/organizations/gamma': () => json(200, { ...acme, id: gamma.id, slug: 'gamma', name: 'Gamma', region: null }),
-        'GET /v0/usage': () => json(200, emptyUsage),
-        'GET /v0/sandboxes': () => json(200, { data: [] }),
-        'GET /v0/sandbox-keys': () => json(200, { data: [] }),
-        'GET /v0/regions': () => json(200, { data: [] }),
+        'GET /v0/organizations/acme/usage': () => json(200, emptyUsage),
+        'GET /v0/organizations/acme/sandboxes': () => json(200, { data: [] }),
+        'GET /v0/organizations/acme/sandbox-keys': () => json(200, { data: [] }),
+        'GET /v0/organizations/acme/regions': () => json(200, { data: [] }),
         'GET /v0/instance': () => json(200, { name: 'Lewbox', signup: 'open' }),
         'GET /v0/profile': () => json(200, { user: customerUser, organizations, via: 'session' }),
         'POST /v0/organizations': () => {

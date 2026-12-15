@@ -141,13 +141,13 @@ Details in [aerolvm.md](aerolvm-integration.md).
 | `lewbox passwd` | Changes your own password | ❓ | 📋 (use `user set-password <you>`) |
 | `lewbox org create <slug> --name <name> [--owner <email>]` | Creates an organization (instance admins). The owner defaults to you | `POST /v0/organizations` | ✅ |
 | `lewbox org list\|get\|update\|suspend\|restore <slug>` | `list --user <email>` lists an account's organizations; `update --name` renames | `GET/PATCH /v0/organizations` | ✅ |
-| `lewbox org use <slug>` | Sets the default organization for this context. Global `--org`/`LEWBOX_ORG` overrides it; over HTTP it is the `Lewbox-Organization` header | local only | ✅ |
-| `lewbox member add <email> --role owner\|admin\|member\|viewer` | Gives an existing account a role | `POST /v0/members` | ✅ (until invitations: add needs an existing account) |
+| `lewbox org use <slug>` | Sets the default organization for this context. Global `--org`/`LEWBOX_ORG` overrides it; over HTTP it is the workspace segment of the path | local only | ✅ |
+| `lewbox member add <email> --role owner\|admin\|member\|viewer` | Gives an existing account a role | `POST /v0/organizations/{organization}/members` | ✅ (until invitations: add needs an existing account) |
 | `lewbox member invite <email> --role owner\|admin\|member\|viewer` | Invites someone to the current organization | `POST /v0/invitations` | 📋 M1 (needs email) |
-| `lewbox member list\|set-role <email> <role>\|remove <email>` | The last owner always stays | `/v0/members` | ✅ |
+| `lewbox member list\|set-role <email> <role>\|remove <email>` | The last owner always stays | `/v0/organizations/{organization}/members` | ✅ |
 | `lewbox invitation list\|revoke <id>` | | `/v0/invitations` | 📋 M1 |
-| `lewbox admin-key create <name> [--expires-in <dur>\|--never-expires]` | Creates an organization API key. The `lba_…` token is shown once. Default `--expires-in 90d` | `POST /v0/admin-keys` | ✅ |
-| `lewbox admin-key list\|revoke <id\|name>` | A key reads its own organization only; it can't change members or keys | `/v0/admin-keys` | ✅ |
+| `lewbox admin-key create <name> [--expires-in <dur>\|--never-expires]` | Creates an organization API key. The `lba_…` token is shown once. Default `--expires-in 90d` | `POST /v0/organizations/{organization}/admin-keys` | ✅ |
+| `lewbox admin-key list\|revoke <id\|name>` | A key reads its own organization only; it can't change members or keys | `/v0/organizations/{organization}/admin-keys` | ✅ |
 
 ### Clusters
 
@@ -202,7 +202,7 @@ A Lewbox cluster is one AerolVM cluster. A single machine is a one-node cluster 
 | `lewbox rate-card create\|list\|get` | `/v0/rate-cards` | 📋 M5 |
 | `lewbox credits list <workspace>`, `lewbox credits grant <workspace> <units> --reference <ref>` | `/v0/workspaces/{id}/credits/*` | 📋 M5 |
 | `lewbox budget get\|set <workspace>` | `/v0/workspaces/{id}/budgets` | 📋 M5 |
-| `lewbox usage [--group-by workspace\|cluster\|runtime\|sandbox] [--from] [--to] [--csv]` | `GET /v0/usage` | 📋 M4 |
+| `lewbox usage [--group-by workspace\|cluster\|runtime\|sandbox] [--from] [--to] [--csv]` | `GET /v0/organizations/{organization}/usage` | 📋 M4 |
 | `lewbox webhook create\|list\|get\|update\|remove\|test` | `/v0/webhooks` | 📋 M5 |
 | `lewbox webhook redeliver <delivery-id>` | `/v0/webhooks/{id}/deliveries/{id}/redeliver` | 📋 M5 |
 | `lewbox audit list [--since] [--actor] [--action]` | `GET /v0/audit-events` | 📋 M1 |

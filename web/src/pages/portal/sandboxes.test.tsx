@@ -22,11 +22,11 @@ describe('SandboxesPage', () => {
     const calls = stubAPI(
       {
         'GET /v0/organizations/acme': () => json(200, acme),
-        'GET /v0/regions': () =>
+        'GET /v0/organizations/acme/regions': () =>
           json(200, {
             data: [{ slug: 'eu-west', name: 'EU West', endpoint_url: 'https://eu.example', runtime: 'docker' }],
           }),
-        'GET /v0/sandboxes': () => json(200, { data: [sandbox] }),
+        'GET /v0/organizations/acme/sandboxes': () => json(200, { data: [sandbox] }),
       },
       customerUser,
       [acmeMembership],
@@ -34,16 +34,16 @@ describe('SandboxesPage', () => {
     renderApp('/sandboxes?status=stopped')
 
     await waitFor(() =>
-      expect(calls.find((call) => call.url.startsWith('/v0/sandboxes'))?.url).toBe(
-        '/v0/sandboxes?org=acme&status=stopped',
+      expect(calls.find((call) => call.url.startsWith('/v0/organizations/acme/sandboxes'))?.url).toBe(
+        '/v0/organizations/acme/sandboxes?status=stopped',
       ),
     )
 
     expect(screen.getByRole('button', { name: /Status.*Stopped/ })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Remove Status filter' }))
     await waitFor(() => {
-      const requests = calls.filter((call) => call.url.startsWith('/v0/sandboxes'))
-      expect(requests.at(-1)?.url).toBe('/v0/sandboxes?org=acme')
+      const requests = calls.filter((call) => call.url.startsWith('/v0/organizations/acme/sandboxes'))
+      expect(requests.at(-1)?.url).toBe('/v0/organizations/acme/sandboxes')
     })
   })
 
@@ -51,8 +51,8 @@ describe('SandboxesPage', () => {
     const calls = stubAPI(
       {
         'GET /v0/organizations/acme': () => json(200, acme),
-        'GET /v0/sandboxes': () => json(200, { data: [sandbox] }),
-        'POST /v0/sandboxes/sb-7f3a9c/stop?region=eu-west': () => json(200, { ...sandbox, status: 'stopped' }),
+        'GET /v0/organizations/acme/sandboxes': () => json(200, { data: [sandbox] }),
+        'POST /v0/organizations/acme/sandboxes/sb-7f3a9c/stop?region=eu-west': () => json(200, { ...sandbox, status: 'stopped' }),
       },
       customerUser,
       [acmeMembership],
@@ -76,8 +76,7 @@ describe('SandboxesPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Stop sandbox' }))
     await waitFor(() =>
       expect(calls.find((call) => call.method === 'POST')).toMatchObject({
-        url: '/v0/sandboxes/sb-7f3a9c/stop?region=eu-west',
-        org: 'acme',
+        url: '/v0/organizations/acme/sandboxes/sb-7f3a9c/stop?region=eu-west',
       }),
     )
   })

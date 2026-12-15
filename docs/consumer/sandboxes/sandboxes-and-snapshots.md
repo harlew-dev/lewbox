@@ -1,6 +1,8 @@
 ---
 title: Sandboxes and snapshots
 description: See the sandboxes and snapshots in your workspace, and stop or delete them.
+order: 4
+section: Sandboxes
 ---
 
 Lewbox mirrors every sandbox in your region. The portal shows the sandboxes that belong to your workspace, with their state and size. The region is still the source of truth: Lewbox polls it every 15 seconds.

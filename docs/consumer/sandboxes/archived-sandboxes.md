@@ -1,6 +1,8 @@
 ---
 title: Archived sandboxes
 description: On some regions a stopped sandbox is archived to storage; restore it as a new sandbox when you need it again.
+order: 5
+section: Sandboxes
 ---
 
 Some regions are set to **archive on stop**. There, a stopped sandbox is snapshotted to the region's storage and removed from the server, so it no longer takes up disk on the machine that ran it. This makes stopped sandboxes cheap to keep without filling the region's hosts.

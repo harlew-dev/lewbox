@@ -1,6 +1,8 @@
 ---
 title: DNS profiles
 description: Save a Cloudflare API token once and test it, so a cluster in domain mode can get a certificate without the token being typed on every machine.
+order: 6
+section: Clusters
 ---
 
 A **DNS profile** is a saved Cloudflare API token, its zone and an optional ACME account email. Lewbox tests it when you save it, seals the token with the instance keyring, and shows only its last four characters afterwards. `lewbox install --dns-profile` fetches it back to give a domain-mode node its certificate, and a cluster uses it to keep its domain's DNS records pointed at its nodes.

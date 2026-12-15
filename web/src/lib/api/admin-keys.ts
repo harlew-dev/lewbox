@@ -11,7 +11,7 @@ export async function listAdminKeys(
   org: string,
   filter: AdminKeyListQuery = {},
 ): Promise<AdminKeyList> {
-  return toPage(await request<PageBody<AdminKey>>(`/v0/admin-keys${query(filter)}`, { org }))
+  return toPage(await request<PageBody<AdminKey>>(`/v0/organizations/${ref(org)}/admin-keys${query(filter)}`))
 }
 
 // A management key that never expires is sent with an empty expires_in.
@@ -21,9 +21,9 @@ export function createAdminKey(
   input: { name: string; expires_in: KeyLifetime; current_password: string },
 ): Promise<NewAdminKey> {
   const body = { ...input, expires_in: input.expires_in === 'never' ? '' : input.expires_in }
-  return request<NewAdminKey>('/v0/admin-keys', { method: 'POST', body, org })
+  return request<NewAdminKey>(`/v0/organizations/${ref(org)}/admin-keys`, { method: 'POST', body })
 }
 
-export function revokeAdminKey(org: string, keyRef: string): Promise<AdminKey> {
-  return request<AdminKey>(`/v0/admin-keys/${ref(keyRef)}`, { method: 'DELETE', org })
+export function revokeAdminKey(org: string, keyRef: string): Promise<void> {
+  return request<void>(`/v0/organizations/${ref(org)}/admin-keys/${ref(keyRef)}`, { method: 'DELETE' })
 }

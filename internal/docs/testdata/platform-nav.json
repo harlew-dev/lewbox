@@ -1,0 +1,195 @@
+{
+  "groups": [
+    {
+      "title": "Get started",
+      "items": [
+        {
+          "title": "Quickstart",
+          "path": "getting-started/quickstart"
+        },
+        {
+          "title": "Use the web console",
+          "path": "getting-started/web-console"
+        },
+        {
+          "title": "Concepts",
+          "path": "getting-started/concepts"
+        },
+        {
+          "title": "Try it with Docker",
+          "path": "getting-started/try-with-docker"
+        }
+      ]
+    },
+    {
+      "title": "Set up",
+      "items": [
+        {
+          "title": "Requirements",
+          "path": "setup/requirements"
+        },
+        {
+          "title": "Install the CLI",
+          "path": "setup/install-the-cli"
+        },
+        {
+          "title": "Run the orchestrator",
+          "path": "setup/run-the-orchestrator"
+        },
+        {
+          "title": "Run with Docker",
+          "path": "setup/run-with-docker"
+        },
+        {
+          "title": "Run in production",
+          "path": "setup/run-in-production"
+        },
+        {
+          "title": "Run on Windows (WSL2)",
+          "path": "setup/run-on-wsl"
+        }
+      ]
+    },
+    {
+      "title": "Clusters",
+      "items": [
+        {
+          "title": "Start a cluster",
+          "path": "clusters/start-a-cluster"
+        },
+        {
+          "title": "Add nodes",
+          "path": "clusters/add-nodes"
+        },
+        {
+          "title": "Register an existing cluster",
+          "path": "clusters/register-an-existing-cluster"
+        },
+        {
+          "title": "Advanced AerolVM settings",
+          "path": "clusters/advanced-settings"
+        },
+        {
+          "title": "Health and checks",
+          "path": "clusters/health-and-checks"
+        },
+        {
+          "title": "DNS profiles",
+          "path": "clusters/dns-profiles"
+        },
+        {
+          "title": "Storage profiles",
+          "path": "clusters/storage-profiles"
+        },
+        {
+          "title": "Remove nodes and clusters",
+          "path": "clusters/remove-nodes-and-clusters"
+        }
+      ]
+    },
+    {
+      "title": "Accounts",
+      "items": [
+        {
+          "title": "Sign in",
+          "path": "accounts/sign-in"
+        },
+        {
+          "title": "Access tokens",
+          "path": "accounts/access-tokens"
+        },
+        {
+          "title": "Manage accounts",
+          "path": "accounts/manage-accounts"
+        },
+        {
+          "title": "Organizations and API keys",
+          "path": "accounts/organizations-and-api-keys"
+        },
+        {
+          "title": "Customers, plans and limits",
+          "path": "accounts/customers-and-plans"
+        }
+      ]
+    },
+    {
+      "title": "Operations",
+      "items": [
+        {
+          "title": "Update",
+          "path": "operations/update"
+        },
+        {
+          "title": "Audit trail",
+          "path": "operations/audit-trail"
+        },
+        {
+          "title": "Turn on the firewall",
+          "path": "operations/firewall"
+        },
+        {
+          "title": "Data map",
+          "path": "operations/data-map"
+        },
+        {
+          "title": "Incident response",
+          "path": "operations/incident-response"
+        },
+        {
+          "title": "Troubleshooting",
+          "path": "operations/troubleshooting"
+        }
+      ]
+    },
+    {
+      "title": "Reference",
+      "items": [
+        {
+          "title": "CLI reference",
+          "path": "reference/cli"
+        },
+        {
+          "title": "Configuration",
+          "path": "reference/configuration"
+        },
+        {
+          "title": "Output and errors",
+          "path": "reference/output-and-errors"
+        },
+        {
+          "title": "HTTP API",
+          "path": "reference/http-api"
+        },
+        {
+          "title": "E2B compatibility",
+          "path": "reference/e2b-compatibility"
+        },
+        {
+          "title": "What Lewbox changes on a machine",
+          "path": "reference/what-lewbox-changes"
+        },
+        {
+          "title": "Security",
+          "path": "reference/security"
+        }
+      ]
+    },
+    {
+      "title": "For contributors",
+      "items": [
+        {
+          "title": "AGENTS.md",
+          "external": "../AGENTS.md"
+        },
+        {
+          "title": "Web console development",
+          "external": "../web/README.md"
+        },
+        {
+          "title": "Dev cluster",
+          "external": "../deploy/dev-cluster/README.md"
+        }
+      ]
+    }
+  ]
+}

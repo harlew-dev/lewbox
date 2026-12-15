@@ -45,10 +45,14 @@ func (h Nodes) Destroy(w http.ResponseWriter, r *http.Request) {
 		h.respond(w, 0, nil, err)
 		return
 	}
-	resp, err := h.svc.RemoveNode(r.Context(), r.PathValue("node"), service.RemoveNodeRequest{
+	_, err = h.svc.RemoveNode(r.Context(), r.PathValue("node"), service.RemoveNodeRequest{
 		Force: force,
 	})
-	h.respond(w, http.StatusOK, resp, err)
+	if err != nil {
+		h.respond(w, 0, nil, err)
+		return
+	}
+	writeNoContent(w)
 }
 
 // NodeSettings is what a node reports it applied.

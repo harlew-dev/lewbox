@@ -14,10 +14,6 @@ import (
 // Prefix is the API version prefix (MVP.md §12).
 const Prefix = "/v0"
 
-// OrganizationHeader names the organization a member or admin-key route acts
-// on: its ID or slug. An admin key's own organization is the default.
-const OrganizationHeader = "Lewbox-Organization"
-
 // RouterOptions configures NewRouter.
 type RouterOptions struct {
 	// CookieSecure forces the Secure attribute on the session cookie. Set it
@@ -191,7 +187,8 @@ func NewRouter(svc *service.Service, log *slog.Logger, options ...RouterOption) 
 	mux.HandleFunc("POST "+Prefix+"/storage-profiles/{storage_profile}/check", storageProfiles.Check)
 	mux.HandleFunc("POST "+Prefix+"/storage-profiles/{storage_profile}/credentials", storageProfiles.Credentials)
 
-	// Organizations, their members and keys.
+	// Organizations, their members and keys. Workspace routes name the
+	// workspace in the path; it is an ID or slug.
 	var (
 		organizations = Organizations{s}
 		members       = Members{s}
@@ -200,21 +197,21 @@ func NewRouter(svc *service.Service, log *slog.Logger, options ...RouterOption) 
 	)
 	mux.HandleFunc("GET "+Prefix+"/organizations", organizations.Index)
 	mux.HandleFunc("POST "+Prefix+"/organizations", organizations.Store)
-	mux.HandleFunc("GET "+Prefix+"/organization", organizations.Current)
 	mux.HandleFunc("GET "+Prefix+"/organizations/{organization}", organizations.Show)
 	mux.HandleFunc("PATCH "+Prefix+"/organizations/{organization}", organizations.Update)
-	mux.HandleFunc("GET "+Prefix+"/members", members.Index)
-	mux.HandleFunc("POST "+Prefix+"/members", members.Store)
-	mux.HandleFunc("PATCH "+Prefix+"/members/{member}", members.Update)
-	mux.HandleFunc("DELETE "+Prefix+"/members/{member}", members.Destroy)
-	mux.HandleFunc("GET "+Prefix+"/admin-keys", adminKeys.Index)
-	mux.HandleFunc("POST "+Prefix+"/admin-keys", adminKeys.Store)
-	mux.HandleFunc("DELETE "+Prefix+"/admin-keys/{admin_key}", adminKeys.Destroy)
-	mux.HandleFunc("GET "+Prefix+"/sandbox-keys", sandboxKeys.Index)
-	mux.HandleFunc("POST "+Prefix+"/sandbox-keys", sandboxKeys.Store)
-	mux.HandleFunc("DELETE "+Prefix+"/sandbox-keys/{sandbox_key}", sandboxKeys.Destroy)
+	mux.HandleFunc("GET "+Prefix+"/organizations/{organization}/regions", regions.Workspace)
+	mux.HandleFunc("GET "+Prefix+"/organizations/{organization}/members", members.Index)
+	mux.HandleFunc("POST "+Prefix+"/organizations/{organization}/members", members.Store)
+	mux.HandleFunc("PATCH "+Prefix+"/organizations/{organization}/members/{member}", members.Update)
+	mux.HandleFunc("DELETE "+Prefix+"/organizations/{organization}/members/{member}", members.Destroy)
+	mux.HandleFunc("GET "+Prefix+"/organizations/{organization}/admin-keys", adminKeys.Index)
+	mux.HandleFunc("POST "+Prefix+"/organizations/{organization}/admin-keys", adminKeys.Store)
+	mux.HandleFunc("DELETE "+Prefix+"/organizations/{organization}/admin-keys/{admin_key}", adminKeys.Destroy)
+	mux.HandleFunc("GET "+Prefix+"/organizations/{organization}/sandbox-keys", sandboxKeys.Index)
+	mux.HandleFunc("POST "+Prefix+"/organizations/{organization}/sandbox-keys", sandboxKeys.Store)
+	mux.HandleFunc("DELETE "+Prefix+"/organizations/{organization}/sandbox-keys/{sandbox_key}", sandboxKeys.Destroy)
 
-	// Sandboxes, snapshots, archives, usage and subscriptions.
+	// Sandboxes, snapshots, archives, usage and subscriptions, per workspace.
 	var (
 		sandboxes     = Sandboxes{s}
 		snapshots     = Snapshots{s}
@@ -223,6 +220,21 @@ func NewRouter(svc *service.Service, log *slog.Logger, options ...RouterOption) 
 		limits        = Limits{s}
 		subscriptions = Subscriptions{s}
 	)
+	mux.HandleFunc("GET "+Prefix+"/organizations/{organization}/sandboxes", sandboxes.Workspace)
+	mux.HandleFunc("POST "+Prefix+"/organizations/{organization}/sandboxes/{sandbox}/stop", sandboxes.StopWorkspace)
+	mux.HandleFunc("DELETE "+Prefix+"/organizations/{organization}/sandboxes/{sandbox}", sandboxes.DestroyWorkspace)
+	mux.HandleFunc("GET "+Prefix+"/organizations/{organization}/snapshots", snapshots.Workspace)
+	mux.HandleFunc("DELETE "+Prefix+"/organizations/{organization}/snapshots/{snapshot}", snapshots.DestroyWorkspace)
+	mux.HandleFunc("GET "+Prefix+"/organizations/{organization}/archives/{archive}", archives.ShowWorkspace)
+	mux.HandleFunc("POST "+Prefix+"/organizations/{organization}/archives/{archive}/restore", archives.RestoreWorkspace)
+	mux.HandleFunc("DELETE "+Prefix+"/organizations/{organization}/archives/{archive}", archives.DestroyWorkspace)
+	mux.HandleFunc("GET "+Prefix+"/organizations/{organization}/usage", usage.Workspace)
+	mux.HandleFunc("GET "+Prefix+"/organizations/{organization}/limits", limits.Show)
+	mux.HandleFunc("GET "+Prefix+"/organizations/{organization}/subscriptions", subscriptions.Index)
+	mux.HandleFunc("PATCH "+Prefix+"/organizations/{organization}/subscriptions/{region}", subscriptions.Update)
+	mux.HandleFunc("DELETE "+Prefix+"/organizations/{organization}/subscriptions/{region}", subscriptions.Destroy)
+
+	// All-workspace routes for instance admins across every workspace.
 	mux.HandleFunc("GET "+Prefix+"/sandboxes", sandboxes.Index)
 	mux.HandleFunc("POST "+Prefix+"/sandboxes/{sandbox}/stop", sandboxes.Stop)
 	mux.HandleFunc("DELETE "+Prefix+"/sandboxes/{sandbox}", sandboxes.Destroy)
@@ -232,10 +244,6 @@ func NewRouter(svc *service.Service, log *slog.Logger, options ...RouterOption) 
 	mux.HandleFunc("POST "+Prefix+"/archives/{archive}/restore", archives.Restore)
 	mux.HandleFunc("DELETE "+Prefix+"/archives/{archive}", archives.Destroy)
 	mux.HandleFunc("GET "+Prefix+"/usage", usage.Show)
-	mux.HandleFunc("GET "+Prefix+"/limits", limits.Show)
-	mux.HandleFunc("GET "+Prefix+"/subscriptions", subscriptions.Index)
-	mux.HandleFunc("PATCH "+Prefix+"/subscriptions/{region}", subscriptions.Update)
-	mux.HandleFunc("DELETE "+Prefix+"/subscriptions/{region}", subscriptions.Destroy)
 
 	// Docs are static content and public, so they are an HTTP-only exception
 	// to the two-entry-points rule. The consumer book is at /docs and the

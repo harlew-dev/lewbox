@@ -1,6 +1,8 @@
 ---
 title: Add nodes
 description: Join another machine to an existing cluster with lewbox install and one lewbox node add.
+order: 2
+section: Clusters
 ---
 
 Adding a node is the same two commands as [starting a cluster](start-a-cluster.md), except `node add` gets `--cluster` instead of `--new-cluster`.

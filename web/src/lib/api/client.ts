@@ -71,8 +71,6 @@ interface RequestOptions {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
   body?: unknown
   authRedirect?: boolean
-  // The organization a member or admin-key route acts on.
-  org?: string
 }
 
 export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
@@ -82,7 +80,6 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
     credentials: 'same-origin',
     headers,
   }
-  if (options.org) headers['Lewbox-Organization'] = options.org
   if (init.method !== 'GET' && csrfToken) headers['X-CSRF-Token'] = csrfToken
   if (options.body !== undefined) {
     init.body = JSON.stringify(options.body)

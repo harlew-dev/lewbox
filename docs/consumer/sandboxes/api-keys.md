@@ -1,6 +1,8 @@
 ---
 title: Sandbox API keys
 description: Create a key for your workspace's region and point the AerolVM or E2B SDK at it.
+order: 1
+section: Sandboxes
 ---
 
 A sandbox API key is a token (`avm_…`) for your workspace's region. It can create and manage sandboxes for your workspace there, and nothing else.
@@ -28,13 +30,13 @@ export E2B_SANDBOX_URL=https://eu-west.api.example.com/e2b/runtime
 export E2B_API_KEY=avm_…
 ```
 
-Over HTTP, send `POST /v0/sandbox-keys` with `{"name": "laptop"}`. `region` is optional: it defaults to the workspace's region, and naming a different one is refused.
+Over HTTP, send `POST /v0/organizations/{organization}/sandbox-keys` with `{"name": "laptop"}`. `region` is optional: it defaults to the workspace's region, and naming a different one is refused.
 
 ## List and revoke keys
 
 **API keys** lists live keys first, then revoked ones. Revoking stops the token within a few seconds.
 
-A member can revoke only the keys they created; owners and admins can revoke any key in the workspace. Over HTTP, send `DELETE /v0/sandbox-keys/{sandbox_key}`.
+A member can revoke only the keys they created; owners and admins can revoke any key in the workspace. Over HTTP, send `DELETE /v0/organizations/{organization}/sandbox-keys/{sandbox_key}`.
 
 Keys are refused while your workspace is pending or suspended, and for a few seconds after your provider first sets up your region (try again).
 

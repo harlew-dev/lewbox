@@ -27,6 +27,4 @@ export interface SandboxListQuery extends ListParams {
   region?: string[]
   // Instance admins only.
   organization?: string[]
-  // The workspace whose sandboxes these are; sent as the header and ?org=.
-  org?: string
 }

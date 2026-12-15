@@ -217,8 +217,8 @@ export function SandboxTable({
         variant={stopping ? 'default' : 'danger'}
         onConfirm={async () => {
           if (!pending) return
-          if (pending.action === 'stop') await api.stopSandbox(pending.sandbox, org)
-          else await api.deleteSandbox(pending.sandbox, org)
+          if (pending.action === 'stop') await api.stopSandbox(org, pending.sandbox)
+          else await api.deleteSandbox(org, pending.sandbox)
         }}
         onConfirmed={() => {
           toast.success(stopping ? 'Sandbox stopped.' : 'Sandbox deleted.')

@@ -34,6 +34,10 @@ func (h AccessTokens) Store(w http.ResponseWriter, r *http.Request) {
 
 // Destroy revokes an access token by ID or live name.
 func (h AccessTokens) Destroy(w http.ResponseWriter, r *http.Request) {
-	resp, err := h.svc.RevokeAccessToken(r.Context(), r.URL.Query().Get("user"), r.PathValue("access_token"))
-	h.respond(w, http.StatusOK, resp, err)
+	_, err := h.svc.RevokeAccessToken(r.Context(), r.URL.Query().Get("user"), r.PathValue("access_token"))
+	if err != nil {
+		h.respond(w, 0, nil, err)
+		return
+	}
+	writeNoContent(w)
 }

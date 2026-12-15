@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import type * as api from '../../lib/api'
-import { json, renderApp, stubAPI } from '../../test/render'
+import { json, noContent, renderApp, stubAPI } from '../../test/render'
 
 const euWest = { slug: 'eu-west', name: 'EU West', endpoint_url: 'https://eu.example', runtime: 'docker', status: 'ready' }
 
@@ -108,7 +108,7 @@ describe('FleetSnapshotsPage', () => {
             ],
           },
         }),
-      'DELETE /v0/snapshots/ckpt-c': () => json(200, snapshot('ckpt-c', globex, 'node-a', 5)),
+      'DELETE /v0/organizations/globex/snapshots/ckpt-c': () => noContent(),
     })
     renderApp('/admin/snapshots')
 
@@ -131,7 +131,7 @@ describe('FleetSnapshotsPage', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Delete snapshot' }))
     await waitFor(() => expect(screen.queryByRole('row', { name: /ckpt-c/ })).not.toBeInTheDocument())
     const deleted = calls.find((call) => call.method === 'DELETE')
-    expect(deleted).toMatchObject({ url: '/v0/snapshots/ckpt-c?region=eu-west', org: 'globex' })
+    expect(deleted).toMatchObject({ url: '/v0/organizations/globex/snapshots/ckpt-c?region=eu-west' })
   })
 
   it('lists archives in the same table, with delete only for the operator', async () => {
@@ -176,7 +176,7 @@ describe('FleetSnapshotsPage', () => {
             by_workspace: [{ slug: 'globex', name: 'Globex', count: 1, disk_gb: 10 }],
           },
         }),
-      [`DELETE /v0/archives/${archive.id}`]: () => json(200, archive),
+      [`DELETE /v0/organizations/globex/archives/${archive.id}`]: () => noContent(),
     })
     renderApp('/admin/snapshots')
 
@@ -191,7 +191,7 @@ describe('FleetSnapshotsPage', () => {
     fireEvent.click(within(row).getByRole('button', { name: 'Delete builder' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Delete archive' }))
     await waitFor(() =>
-      expect(calls.find((call) => call.method === 'DELETE')).toMatchObject({ org: 'globex' }),
+      expect(calls.find((call) => call.method === 'DELETE')).toMatchObject({ url: `/v0/organizations/globex/archives/${archive.id}` }),
     )
   })
 })

@@ -76,7 +76,7 @@ mode, which has no account of its own, --user is required.`,
 			if err := a.confirm(fmt.Sprintf("Revoke access token %q? Anything using it stops working.", args[0])); err != nil {
 				return err
 			}
-			return a.call(func(ctx context.Context, b backend.Backend, args []string) (any, error) {
+			return a.callDelete("Revoked", "access token", func(ctx context.Context, b backend.Backend, args []string) error {
 				return b.RevokeAccessToken(ctx, user, args[0])
 			})(cmd, args)
 		},

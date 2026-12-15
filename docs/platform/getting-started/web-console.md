@@ -1,6 +1,8 @@
 ---
 title: Use the web console
 description: Open Lewbox in a browser: the console for you, the portal for your customers, and what each page does.
+order: 2
+section: Get started
 ---
 
 Lewbox's web app has two sides on one address: the **console** at `/admin` for you (instance admins) and the **portal** at `/` for your customers. It is the same application that renders this documentation. Instance admins land on the console; everyone else lands on the portal.

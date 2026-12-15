@@ -115,7 +115,7 @@ func newDNSProfileCmd(a *app) *cobra.Command {
 			if err := a.confirm(fmt.Sprintf("Delete DNS profile %q?", args[0])); err != nil {
 				return err
 			}
-			return a.call(func(ctx context.Context, b backend.Backend, args []string) (any, error) {
+			return a.callDelete("Deleted", "DNS profile", func(ctx context.Context, b backend.Backend, args []string) error {
 				return b.DeleteDNSProfile(ctx, args[0])
 			})(cmd, args)
 		},
@@ -279,7 +279,7 @@ func newStorageProfileCmd(a *app) *cobra.Command {
 			if err := a.confirm(fmt.Sprintf("Delete storage profile %q?", args[0])); err != nil {
 				return err
 			}
-			return a.call(func(ctx context.Context, b backend.Backend, args []string) (any, error) {
+			return a.callDelete("Deleted", "storage profile", func(ctx context.Context, b backend.Backend, args []string) error {
 				return b.DeleteStorageProfile(ctx, args[0])
 			})(cmd, args)
 		},

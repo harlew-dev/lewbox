@@ -28,8 +28,8 @@ describe('PlanPage', () => {
     stubAPI(
       {
         'GET /v0/organizations/acme': () => json(200, acme),
-        'GET /v0/limits': () => json(200, limits),
-        'GET /v0/regions': () => json(200, { data: [region] }),
+        'GET /v0/organizations/acme/limits': () => json(200, limits),
+        'GET /v0/organizations/acme/regions': () => json(200, { data: [region] }),
       },
       customerUser,
       [acmeMembership],
@@ -53,7 +53,7 @@ describe('PlanPage', () => {
     stubAPI(
       {
         'GET /v0/organizations/acme': () => json(200, { ...acme, region: null }),
-        'GET /v0/regions': () => json(200, { data: [] }),
+        'GET /v0/organizations/acme/regions': () => json(200, { data: [] }),
       },
       customerUser,
       [acmeMembership],

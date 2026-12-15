@@ -10,12 +10,17 @@ import (
 // ID or live name.
 type SandboxKeys struct{ *server }
 
-// Index lists the organization's sandbox keys.
+// Index lists the workspace's sandbox keys.
 func (h SandboxKeys) Index(w http.ResponseWriter, r *http.Request) {
+	org, err := workspaceOrganization(r)
+	if err != nil {
+		h.respond(w, 0, nil, err)
+		return
+	}
 	query := r.URL.Query()
 	resp, err := h.svc.ListSandboxKeys(r.Context(), service.ListSandboxKeysRequest{
 		ListQuery: listQuery(query),
-		Org:       r.Header.Get(OrganizationHeader),
+		Org:       org,
 		Status:    query.Get("status"),
 	})
 	h.respond(w, http.StatusOK, resp, err)
@@ -23,17 +28,31 @@ func (h SandboxKeys) Index(w http.ResponseWriter, r *http.Request) {
 
 // Store mints a sandbox key and returns its token once.
 func (h SandboxKeys) Store(w http.ResponseWriter, r *http.Request) {
+	org, err := workspaceOrganization(r)
+	if err != nil {
+		h.respond(w, 0, nil, err)
+		return
+	}
 	var req service.CreateSandboxKeyRequest
 	if err := h.decode(w, r, &req); err != nil {
 		h.respond(w, 0, nil, err)
 		return
 	}
-	resp, err := h.svc.CreateSandboxKey(r.Context(), r.Header.Get(OrganizationHeader), req)
+	resp, err := h.svc.CreateSandboxKey(r.Context(), org, req)
 	h.respond(w, http.StatusCreated, resp, err)
 }
 
 // Destroy revokes a sandbox key.
 func (h SandboxKeys) Destroy(w http.ResponseWriter, r *http.Request) {
-	resp, err := h.svc.RevokeSandboxKey(r.Context(), r.Header.Get(OrganizationHeader), r.PathValue("sandbox_key"))
-	h.respond(w, http.StatusOK, resp, err)
+	org, err := workspaceOrganization(r)
+	if err != nil {
+		h.respond(w, 0, nil, err)
+		return
+	}
+	_, err = h.svc.RevokeSandboxKey(r.Context(), org, r.PathValue("sandbox_key"))
+	if err != nil {
+		h.respond(w, 0, nil, err)
+		return
+	}
+	writeNoContent(w)
 }

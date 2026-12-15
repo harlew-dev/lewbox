@@ -1,6 +1,8 @@
 ---
 title: Remove nodes and clusters
 description: Take a node out of its cluster, or stop managing a cluster, safely.
+order: 8
+section: Clusters
 ---
 
 ## Remove a node

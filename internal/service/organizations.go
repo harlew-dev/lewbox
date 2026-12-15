@@ -202,10 +202,9 @@ func (c orgCaller) owner() bool {
 	return c.p.InstanceAdmin || c.role == roleOwner
 }
 
-// orgFor resolves ref (an ID or slug; empty means the admin key's own
-// organization) and checks that the caller may act on it. An organization
-// the caller can't see is reported as not found, so its existence doesn't
-// leak.
+// orgFor resolves ref (an ID or slug) and checks that the caller may act on
+// it. An organization the caller can't see is reported as not found, so its
+// existence doesn't leak.
 func (s *Service) orgFor(ctx context.Context, ref string, need access) (orgCaller, error) {
 	p, err := requirePrincipal(ctx)
 	if err != nil {
@@ -213,10 +212,7 @@ func (s *Service) orgFor(ctx context.Context, ref string, need access) (orgCalle
 	}
 	ref = strings.TrimSpace(ref)
 	if ref == "" {
-		if p.Kind != "key" {
-			return orgCaller{}, badRequest("choose a workspace")
-		}
-		ref = p.OrgID
+		return orgCaller{}, badRequest("choose a workspace")
 	}
 	org, err := s.findOrganization(ctx, ref)
 	if err != nil {
@@ -226,7 +222,7 @@ func (s *Service) orgFor(ctx context.Context, ref string, need access) (orgCalle
 
 	if p.Kind == "key" {
 		if org.ID != p.OrgID {
-			return orgCaller{}, notFound("workspace %q not found", ref)
+			return orgCaller{}, notFound("workspace not found")
 		}
 		if need == accessManage {
 			return orgCaller{}, forbidden("an admin key cannot change members or keys: sign in as an owner or admin")
@@ -247,7 +243,7 @@ func (s *Service) orgFor(ctx context.Context, ref string, need access) (orgCalle
 		return c, nil
 	}
 	if c.role == "" {
-		return orgCaller{}, notFound("workspace %q not found", ref)
+		return orgCaller{}, notFound("workspace not found")
 	}
 	if (need == accessKeys || need == accessManage) && c.role != roleOwner && c.role != roleAdmin {
 		return orgCaller{}, forbidden("only an owner or admin of %q can do this", org.Slug)
@@ -273,7 +269,7 @@ func (s *Service) findOrganization(ctx context.Context, ref string) (db.Organiza
 		row, err = s.queries(ctx).GetOrganizationBySlug(ctx, strings.ToLower(ref))
 	}
 	if errors.Is(err, sql.ErrNoRows) {
-		return db.Organization{}, notFound("workspace %q not found", ref)
+		return db.Organization{}, notFound("workspace not found")
 	}
 	if err != nil {
 		return db.Organization{}, fmt.Errorf("get organization: %w", err)
@@ -969,8 +965,7 @@ func displayName(name, field string, max int) error {
 	return nil
 }
 
-// GetOrganization returns an organization by ID or slug, or the admin key's
-// own organization when ref is empty.
+// GetOrganization returns an organization by ID or slug.
 func (s *Service) GetOrganization(ctx context.Context, ref string) (Organization, error) {
 	c, err := s.orgFor(ctx, ref, accessRead)
 	if err != nil {

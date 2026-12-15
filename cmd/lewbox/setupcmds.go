@@ -113,7 +113,7 @@ func newSetupLinkCmd(a *app) *cobra.Command {
 			if err := a.confirm(fmt.Sprintf("Revoke setup link %q? Anyone with it can no longer join.", args[0])); err != nil {
 				return err
 			}
-			return a.call(func(ctx context.Context, b backend.Backend, args []string) (any, error) {
+			return a.callDelete("Revoked", "setup link", func(ctx context.Context, b backend.Backend, args []string) error {
 				return b.RevokeSetupLink(ctx, args[0])
 			})(cmd, args)
 		},

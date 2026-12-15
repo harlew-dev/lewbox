@@ -1,6 +1,8 @@
 ---
 title: Update
 description: Update the lewbox CLI, and the AerolVM version on a machine, without surprises.
+order: 1
+section: Operations
 ---
 
 Lewbox never updates itself silently: it installs system software with `sudo`, so you decide when.

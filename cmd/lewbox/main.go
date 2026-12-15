@@ -266,6 +266,31 @@ func (a *app) call(fn func(ctx context.Context, b backend.Backend, args []string
 	}
 }
 
+// callDelete adapts a backend delete into a cobra RunE. A delete answers 204
+// with no body, so --json prints nothing; text mode prints one confirmation
+// line built from the argument the user typed.
+func (a *app) callDelete(verb, noun string, fn func(ctx context.Context, b backend.Backend, args []string) error) func(*cobra.Command, []string) error {
+	return func(cmd *cobra.Command, args []string) error {
+		b, _, err := a.resolve(cmd.Context())
+		if err != nil {
+			return err
+		}
+		if err := fn(cmd.Context(), b, args); err != nil {
+			return err
+		}
+		return a.writeDelete(verb, noun, args[0])
+	}
+}
+
+// writeDelete prints the delete confirmation in text mode and nothing in JSON
+// mode, matching the API's empty 204 body.
+func (a *app) writeDelete(verb, noun, ref string) error {
+	if a.jsonMode() {
+		return nil
+	}
+	return renderDelete(a.stdout, verb, noun, ref)
+}
+
 // callWithFreshProof is call for commands that need the caller's current
 // password as fresh proof (D43). Local mode needs none: it is already root on
 // the box. On a terminal the CLI asks without echo; otherwise the password
@@ -539,7 +564,7 @@ func newNodeCmd(a *app) *cobra.Command {
 			if err := a.confirm(fmt.Sprintf("Remove node %q?", args[0])); err != nil {
 				return err
 			}
-			return a.call(func(ctx context.Context, b backend.Backend, args []string) (any, error) {
+			return a.callDelete("Removed", "node", func(ctx context.Context, b backend.Backend, args []string) error {
 				return b.RemoveNode(ctx, args[0], service.RemoveNodeRequest{Force: force})
 			})(cmd, args)
 		},
@@ -690,7 +715,7 @@ func newClusterCmd(a *app) *cobra.Command {
 			if err := a.confirm(fmt.Sprintf("Remove cluster %q?", args[0])); err != nil {
 				return err
 			}
-			return a.call(func(ctx context.Context, b backend.Backend, args []string) (any, error) {
+			return a.callDelete("Removed", "cluster", func(ctx context.Context, b backend.Backend, args []string) error {
 				return b.RemoveCluster(ctx, args[0], removeForce)
 			})(cmd, args)
 		},
@@ -990,7 +1015,7 @@ func newUserCmd(a *app) *cobra.Command {
 			if err := a.confirm(fmt.Sprintf("Remove user %q?", args[0])); err != nil {
 				return err
 			}
-			return a.call(func(ctx context.Context, b backend.Backend, args []string) (any, error) {
+			return a.callDelete("Removed", "user", func(ctx context.Context, b backend.Backend, args []string) error {
 				return b.RemoveUser(ctx, args[0])
 			})(cmd, args)
 		},
@@ -1005,7 +1030,7 @@ func newUserCmd(a *app) *cobra.Command {
 				return err
 			}
 			return a.call(func(ctx context.Context, b backend.Backend, args []string) (any, error) {
-				return b.SetUserDisabled(ctx, args[0], true)
+				return b.DisableUser(ctx, args[0])
 			})(cmd, args)
 		},
 	}
@@ -1014,8 +1039,8 @@ func newUserCmd(a *app) *cobra.Command {
 		Use:   "enable <id|email>",
 		Short: "Allow sign-in again (DELETE /v0/users/{user}/suspension)",
 		Args:  usageArgs(cobra.ExactArgs(1)),
-		RunE: a.call(func(ctx context.Context, b backend.Backend, args []string) (any, error) {
-			return b.SetUserDisabled(ctx, args[0], false)
+		RunE: a.callDelete("Enabled", "user", func(ctx context.Context, b backend.Backend, args []string) error {
+			return b.EnableUser(ctx, args[0])
 		}),
 	}
 

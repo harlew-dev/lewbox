@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-import { acme, json, renderApp, stubAPI, type Call } from '../../test/render'
+import { acme, json, noContent, renderApp, stubAPI, type Call } from '../../test/render'
 
 const pending = { ...acme, status: 'pending', role: undefined, vcpu_hours_30d: 12.5 }
 
@@ -43,10 +43,10 @@ const limits = {
 function detailRoutes(org: object) {
   return {
     'GET /v0/organizations/acme': () => json(200, org),
-    'GET /v0/subscriptions': () => json(200, { data: [euSubscription] }),
-    'GET /v0/limits': () => json(200, limits),
+    'GET /v0/organizations/acme/subscriptions': () => json(200, { data: [euSubscription] }),
+    'GET /v0/organizations/acme/limits': () => json(200, limits),
     'GET /v0/regions': () => json(200, { data: [euWest, usEast] }),
-    'GET /v0/usage': () => json(200, usage),
+    'GET /v0/organizations/acme/usage': () => json(200, usage),
     'GET /v0/plans': () => json(200, { data: [free, pro] }),
   }
 }
@@ -168,7 +168,7 @@ describe('new workspace', () => {
     const calls = stub({
       'GET /v0/users/dev%40acme.test': noAccount,
       'POST /v0/users': () => json(201, user),
-      'PATCH /v0/subscriptions/eu-west': () => json(200, { ...euSubscription, plan: { slug: 'pro', name: 'Pro' } }),
+      'PATCH /v0/organizations/acme-corp-abc123/subscriptions/eu-west': () => json(200, { ...euSubscription, plan: { slug: 'pro', name: 'Pro' } }),
     })
     renderApp('/admin/workspaces')
     await fill()
@@ -184,19 +184,19 @@ describe('new workspace', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Create workspace' }))
     await waitFor(() => expect(calls.some((call) => call.method === 'PATCH')).toBe(true))
 
-    expect(writes(calls)).toEqual(['POST /v0/users', 'POST /v0/organizations', 'PATCH /v0/subscriptions/eu-west'])
+    expect(writes(calls)).toEqual(['POST /v0/users', 'POST /v0/organizations', 'PATCH /v0/organizations/acme-corp-abc123/subscriptions/eu-west'])
     const sent = calls.filter((call) => call.method !== 'GET')
     expect(sent[0]!.body).toEqual({ email: 'dev@acme.test', password: password.value, instance_admin: false })
     const org = sent[1]!.body as { slug?: string; name: string; owner: string }
     expect(org.slug).toBeUndefined()
     expect(org).toMatchObject({ name: 'Acme Corp', owner: 'dev@acme.test' })
-    expect(sent[2]).toMatchObject({ org: 'acme-corp-abc123', body: { plan: 'pro' } })
+    expect(sent[2]).toMatchObject({ url: '/v0/organizations/acme-corp-abc123/subscriptions/eu-west', body: { plan: 'pro' } })
   })
 
   it('uses an existing account without a password, and says which step failed', async () => {
     const calls = stub({
       'GET /v0/users/dev%40acme.test': () => json(200, user),
-      'PATCH /v0/subscriptions/eu-west': () => json(503, { error: { code: 'unavailable', message: 'cluster eu-west did not answer' } }),
+      'PATCH /v0/organizations/acme-corp-abc123/subscriptions/eu-west': () => json(503, { error: { code: 'unavailable', message: 'cluster eu-west did not answer' } }),
     })
     renderApp('/admin/workspaces')
     await fill()
@@ -241,7 +241,7 @@ describe('new workspace', () => {
         const body = call.body as { name: string }
         return json(201, { ...acme, slug: 'acme-corp-abc123', name: body.name, role: undefined, region: null })
       },
-      'PATCH /v0/subscriptions/eu-west': () => json(503, { error: { code: 'unavailable', message: 'cluster eu-west did not answer' } }),
+      'PATCH /v0/organizations/acme-corp-abc123/subscriptions/eu-west': () => json(503, { error: { code: 'unavailable', message: 'cluster eu-west did not answer' } }),
     })
     renderApp('/admin/workspaces')
     await fill()
@@ -271,7 +271,7 @@ describe('new workspace', () => {
   it('refreshes the workspaces when the dialog closes after making a workspace', async () => {
     const calls = stub({
       'GET /v0/users/dev%40acme.test': () => json(200, user),
-      'PATCH /v0/subscriptions/eu-west': () => json(503, { error: { code: 'unavailable', message: 'cluster eu-west did not answer' } }),
+      'PATCH /v0/organizations/acme-corp-abc123/subscriptions/eu-west': () => json(503, { error: { code: 'unavailable', message: 'cluster eu-west did not answer' } }),
     })
     renderApp('/admin/workspaces')
     await fill()
@@ -290,9 +290,9 @@ describe('workspace cluster and plan', () => {
   it('assigns a cluster with a plan and an override', async () => {
     const calls = stubAPI({
       ...detailRoutes({ ...acme, region: null }),
-      'GET /v0/subscriptions': () => json(200, { data: [] }),
-      'GET /v0/limits': () => json(200, { regions: [] }),
-      'PATCH /v0/subscriptions/us-east': () => json(200, { ...euSubscription, region: usEast }),
+      'GET /v0/organizations/acme/subscriptions': () => json(200, { data: [] }),
+      'GET /v0/organizations/acme/limits': () => json(200, { regions: [] }),
+      'PATCH /v0/organizations/acme/subscriptions/us-east': () => json(200, { ...euSubscription, region: usEast }),
     })
     renderApp('/admin/workspaces/acme')
 
@@ -311,8 +311,7 @@ describe('workspace cluster and plan', () => {
 
     await waitFor(() =>
       expect(calls.find((call) => call.method === 'PATCH')).toMatchObject({
-        url: '/v0/subscriptions/us-east',
-        org: 'acme',
+        url: '/v0/organizations/acme/subscriptions/us-east',
         body: { plan: 'free', max_sandboxes: 5, max_vcpus: null, max_memory_mb: null },
       }),
     )
@@ -321,9 +320,9 @@ describe('workspace cluster and plan', () => {
   it('removes a cluster, and offers to force it when keys can’t be revoked', async () => {
     const calls = stubAPI({
       ...detailRoutes(acme),
-      'DELETE /v0/subscriptions/eu-west': () =>
+      'DELETE /v0/organizations/acme/subscriptions/eu-west': () =>
         json(503, { error: { code: 'unavailable', message: 'could not revoke 1 sandbox keys on "eu-west"' } }),
-      'DELETE /v0/subscriptions/eu-west?force=true': () => json(200, euSubscription),
+      'DELETE /v0/organizations/acme/subscriptions/eu-west?force=true': () => noContent(),
     })
     renderApp('/admin/workspaces/acme')
 
@@ -341,17 +340,16 @@ describe('workspace cluster and plan', () => {
     fireEvent.click(force)
     await waitFor(() =>
       expect(calls.filter((call) => call.method === 'DELETE').map((call) => call.url)).toEqual([
-        '/v0/subscriptions/eu-west',
-        '/v0/subscriptions/eu-west?force=true',
+        '/v0/organizations/acme/subscriptions/eu-west',
+        '/v0/organizations/acme/subscriptions/eu-west?force=true',
       ]),
     )
-    expect(calls.filter((call) => call.method === 'DELETE').every((call) => call.org === 'acme')).toBe(true)
   })
 
   it('offers no forced removal when the failure isn’t about revoking keys', async () => {
     const calls = stubAPI({
       ...detailRoutes(acme),
-      'DELETE /v0/subscriptions/eu-west': () =>
+      'DELETE /v0/organizations/acme/subscriptions/eu-west': () =>
         json(503, { error: { code: 'unavailable', message: 'cluster eu-west did not answer' } }),
     })
     renderApp('/admin/workspaces/acme')
@@ -369,7 +367,7 @@ describe('workspace cluster and plan', () => {
   it('says when a cluster’s quota couldn’t be pushed', async () => {
     stubAPI({
       ...detailRoutes(acme),
-      'GET /v0/limits': () =>
+      'GET /v0/organizations/acme/limits': () =>
         json(200, { regions: [{ ...limits.regions[0], error: 'eu-west: connection refused' }] }),
     })
     renderApp('/admin/workspaces/acme')
@@ -461,7 +459,7 @@ describe('setup links', () => {
       'GET /v0/setup-links': () => json(200, { data: revoked ? [used] : [link, used] }),
       'DELETE /v0/setup-links/sl1': () => {
         revoked = true
-        return json(200, link)
+        return noContent()
       },
     })
     renderApp('/admin/workspaces?tab=setup')

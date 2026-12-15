@@ -146,7 +146,7 @@ func TestListSnapshotsScoping(t *testing.T) {
 	} else {
 		keyCtx = WithPrincipal(keyCtx, p)
 	}
-	list, err = f.s.ListSnapshots(keyCtx, ListSnapshotsRequest{})
+	list, err = f.s.ListSnapshots(keyCtx, ListSnapshotsRequest{Org: "acme"})
 	if err != nil || len(list.Data) != 1 || list.Data[0].Name != "ckpt-a" {
 		t.Errorf("key sees %+v, %v", list.Data, err)
 	}

@@ -1,6 +1,8 @@
 ---
 title: Access tokens
 description: Long-lived tokens that act as your account, for scripts, CI and automating clusters and nodes.
+order: 2
+section: Accounts
 ---
 
 An access token (`lbp_…`) lets a script or CI job use the Lewbox CLI and API as you, without your password. It has your account's rights: an instance admin's token can add clusters and nodes, manage accounts and run every other operator command.

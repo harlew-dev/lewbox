@@ -1,6 +1,8 @@
 ---
 title: E2B compatibility
 description: What the JavaScript E2B SDK can do against a Docker region, per Lewbox release.
+order: 5
+section: Reference
 ---
 
 Lewbox does not implement E2B: AerolVM serves an E2B-compatible endpoint at `/e2b` on every cluster, and this page records what the [E2B JavaScript SDK](https://github.com/e2b-dev/e2b) can do against it. What works depends on the runtime. A Docker cluster runs the sandboxes the SDK creates. A Firecracker cluster answers on `/e2b`, but the E2B API has no runtime field, so AerolVM asks for a Docker sandbox and the node's create policy refuses it; no E2B sandbox starts there. Use the AerolVM SDK with `runtime: "firecracker"` on those clusters. The Firecracker column below is from that run: the create calls reached the endpoint and were refused, and the capabilities that need a sandbox are marked untested for that reason, not because the endpoint is missing.

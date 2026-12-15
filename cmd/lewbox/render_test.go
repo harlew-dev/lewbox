@@ -9,6 +9,37 @@ import (
 	"github.com/harlew-dev/lewbox/internal/service"
 )
 
+func TestRenderDelete(t *testing.T) {
+	cases := []struct {
+		verb, noun, ref, want string
+	}{
+		{"Deleted", "sandbox key", "ci-runner", "Deleted sandbox key ci-runner.\n"},
+		{"Removed", "node", "node-a", "Removed node node-a.\n"},
+		{"Revoked", "access token", "ci", "Revoked access token ci.\n"},
+		{"Enabled", "user", "alice@example.com", "Enabled user alice@example.com.\n"},
+	}
+	for _, tc := range cases {
+		var b bytes.Buffer
+		if err := renderDelete(&b, tc.verb, tc.noun, tc.ref); err != nil {
+			t.Fatal(err)
+		}
+		if got := b.String(); got != tc.want {
+			t.Errorf("renderDelete(%q, %q, %q) = %q, want %q", tc.verb, tc.noun, tc.ref, got, tc.want)
+		}
+	}
+}
+
+func TestWriteDeleteJSONPrintsNothing(t *testing.T) {
+	var b bytes.Buffer
+	a := &app{stdout: &b, jsonFlag: true}
+	if err := a.writeDelete("Deleted", "plan", "starter"); err != nil {
+		t.Fatal(err)
+	}
+	if b.Len() != 0 {
+		t.Errorf("writeDelete in JSON mode wrote %q, want nothing", b.String())
+	}
+}
+
 func TestRenderNewSandboxKey(t *testing.T) {
 	now := time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
 	expires := now.Add(time.Hour)

@@ -107,18 +107,6 @@ func (e *env) http(method, path, body string) (int, string) {
 // httpWith sends a request with an explicit bearer token ("" for anonymous).
 func (e *env) httpWith(method, path, body, token string) (int, string) {
 	e.t.Helper()
-	return e.httpOrgWith(method, path, body, token, "")
-}
-
-// httpOrg sends an authenticated request for an organization, named in the
-// Lewbox-Organization header.
-func (e *env) httpOrg(org, method, path, body string) (int, string) {
-	e.t.Helper()
-	return e.httpOrgWith(method, path, body, e.token, org)
-}
-
-func (e *env) httpOrgWith(method, path, body, token, org string) (int, string) {
-	e.t.Helper()
 	req, err := http.NewRequest(method, e.srv.URL+path, strings.NewReader(body))
 	if err != nil {
 		e.t.Fatal(err)
@@ -126,16 +114,21 @@ func (e *env) httpOrgWith(method, path, body, token, org string) (int, string) {
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
 	}
-	if org != "" {
-		req.Header.Set(httpapi.OrganizationHeader, org)
-	}
 	res, err := http.DefaultClient.Do(req)
 	if err != nil {
 		e.t.Fatal(err)
 	}
 	defer res.Body.Close()
 	b, _ := io.ReadAll(res.Body)
-	if ct := res.Header.Get("Content-Type"); ct != "application/json" {
+	ct := res.Header.Get("Content-Type")
+	if res.StatusCode == http.StatusNoContent {
+		if ct != "" {
+			e.t.Errorf("%s %s: 204 content-type = %q, want none", method, path, ct)
+		}
+		if len(b) != 0 {
+			e.t.Errorf("%s %s: 204 body = %q, want empty", method, path, b)
+		}
+	} else if ct != "application/json" {
 		e.t.Errorf("%s %s: content-type = %q", method, path, ct)
 	}
 	return res.StatusCode, string(b)
@@ -158,14 +151,14 @@ func (e *env) same(args []string, method, path, body string, wantStatus int) str
 	return out
 }
 
-// sameOrg is same for an organization route.
-func (e *env) sameOrg(org string, args []string, method, path string, wantStatus int) string {
+// sameOrg is same for a workspace route.
+func (e *env) sameOrg(args []string, method, path string, wantStatus int) string {
 	e.t.Helper()
 	out, errOut, code := e.cli(args...)
 	if code != 0 {
 		e.t.Fatalf("lewbox %v: exit %d, stderr %s", args, code, errOut)
 	}
-	status, got := e.httpOrg(org, method, path, "")
+	status, got := e.http(method, path, "")
 	if status != wantStatus {
 		e.t.Fatalf("%s %s: status %d, want %d (body %s)", method, path, status, wantStatus, got)
 	}
@@ -176,13 +169,13 @@ func (e *env) sameOrg(org string, args []string, method, path string, wantStatus
 }
 
 // sameOrgBody is sameOrg with a request body.
-func (e *env) sameOrgBody(org string, args []string, method, path, body string, wantStatus int) string {
+func (e *env) sameOrgBody(args []string, method, path, body string, wantStatus int) string {
 	e.t.Helper()
 	out, errOut, code := e.cli(args...)
 	if code != 0 {
 		e.t.Fatalf("lewbox %v: exit %d, stderr %s", args, code, errOut)
 	}
-	status, got := e.httpOrg(org, method, path, body)
+	status, got := e.http(method, path, body)
 	if status != wantStatus {
 		e.t.Fatalf("%s %s: status %d, want %d (body %s)", method, path, status, wantStatus, got)
 	}
@@ -276,12 +269,17 @@ func TestNodes(t *testing.T) {
 		t.Errorf("list = %+v", list.Data)
 	}
 
-	// Remove through the CLI; then both report the same not_found.
+	// Remove through the CLI; --json prints nothing and the later read is 404.
 	rm, errOut, code := e.cli("node", "rm", "eu-west-1", "--yes")
-	if code != 0 || rm != out {
-		t.Fatalf("node rm: exit %d, stdout %s, stderr %s", code, rm, errOut)
+	if code != 0 || rm != "" {
+		t.Fatalf("node rm: exit %d, stdout %q, stderr %s, want empty stdout", code, rm, errOut)
 	}
 	e.sameError([]string{"node", "get", "eu-west-1"}, "GET", "/v0/nodes/eu-west-1", "", 404)
+
+	// Remove through HTTP: 204 with no body and no Content-Type.
+	if status, body := e.http("DELETE", "/v0/nodes/ap-south-1", ""); status != http.StatusNoContent || body != "" {
+		t.Errorf("DELETE node: status %d body %q, want 204 with empty body", status, body)
+	}
 }
 
 func TestNodeErrors(t *testing.T) {
@@ -550,14 +548,14 @@ func TestClusterHTTP(t *testing.T) {
 		t.Errorf("join token = %+v", join)
 	}
 
-	if status, out := e.http("DELETE", "/v0/nodes/node-b", ""); status != http.StatusOK {
-		t.Fatalf("DELETE node: status %d body %s", status, out)
+	if status, out := e.http("DELETE", "/v0/nodes/node-b", ""); status != http.StatusNoContent || out != "" {
+		t.Fatalf("DELETE node: status %d body %q, want 204 with empty body", status, out)
 	}
 	if status, out := e.http("GET", "/v0/nodes/node-b", ""); status != http.StatusNotFound {
 		t.Fatalf("GET removed node: status %d body %s", status, out)
 	}
-	if status, out := e.http("DELETE", "/v0/clusters/eu-west", ""); status != http.StatusOK {
-		t.Fatalf("DELETE cluster: status %d body %s", status, out)
+	if status, out := e.http("DELETE", "/v0/clusters/eu-west", ""); status != http.StatusNoContent || out != "" {
+		t.Fatalf("DELETE cluster: status %d body %q, want 204 with empty body", status, out)
 	}
 	if status, out := e.http("GET", "/v0/clusters", ""); status != http.StatusOK || !strings.Contains(out, `"data":[]`) {
 		t.Fatalf("GET clusters after delete: status %d body %s", status, out)
@@ -619,18 +617,18 @@ func TestOrganizations(t *testing.T) {
 	e.same([]string{"org", "get", org.ID}, "GET", "/v0/organizations/"+org.ID, "", 200)
 	e.same([]string{"org", "list"}, "GET", "/v0/organizations", "", 200)
 	e.same([]string{"org", "list", "--user", "owner@example.com"}, "GET", "/v0/organizations?user=owner@example.com", "", 200)
-	if got := e.sameOrg("acme", []string{"org", "get", "--org", "acme"}, "GET", "/v0/organization", 200); got != out {
+	if got := e.sameOrg([]string{"org", "get", "--org", "acme"}, "GET", "/v0/organizations/acme", 200); got != out {
 		t.Errorf("current organization = %s, want %s", got, out)
 	}
 
 	if _, errOut, code := e.cli("--org", "acme", "member", "add", "member@example.com", "--role", "viewer"); code != 0 {
 		t.Fatalf("member add: %s", errOut)
 	}
-	e.sameOrg("acme", []string{"member", "list", "--org", "acme"}, "GET", "/v0/members", 200)
+	e.sameOrg([]string{"member", "list", "--org", "acme"}, "GET", "/v0/organizations/acme/members", 200)
 	if _, errOut, code := e.cli("member", "set-role", "member@example.com", "admin", "--org", "acme"); code != 0 {
 		t.Fatalf("member set-role: %s", errOut)
 	}
-	if got := e.sameOrg("acme", []string{"member", "list", "--org", "acme"}, "GET", "/v0/members", 200); !strings.Contains(got, `"role":"admin"`) {
+	if got := e.sameOrg([]string{"member", "list", "--org", "acme"}, "GET", "/v0/organizations/acme/members", 200); !strings.Contains(got, `"role":"admin"`) {
 		t.Errorf("members after set-role = %s", got)
 	}
 
@@ -645,26 +643,26 @@ func TestOrganizations(t *testing.T) {
 	if !strings.HasPrefix(key.Token, "lba_") || key.ExpiresAt == nil {
 		t.Fatalf("key = %+v", key)
 	}
-	list := e.sameOrg("acme", []string{"admin-key", "list", "--org", "acme"}, "GET", "/v0/admin-keys", 200)
+	list := e.sameOrg([]string{"admin-key", "list", "--org", "acme"}, "GET", "/v0/organizations/acme/admin-keys", 200)
 	if strings.Contains(list, key.Token) || strings.Contains(list, `"token"`) {
 		t.Errorf("the key list shows the token: %s", list)
 	}
 
-	// The key reads its organization over HTTP, without the header.
-	if status, body := e.httpOrgWith("GET", "/v0/members", "", key.Token, ""); status != 200 || !strings.Contains(body, "member@example.com") {
+	// The key reads its organization over HTTP at its workspace path.
+	if status, body := e.httpWith("GET", "/v0/organizations/acme/members", "", key.Token); status != 200 || !strings.Contains(body, "member@example.com") {
 		t.Errorf("members with key: %d %s", status, body)
 	}
-	if status, body := e.httpOrgWith("GET", "/v0/nodes", "", key.Token, ""); status != 403 {
+	if status, body := e.httpWith("GET", "/v0/nodes", "", key.Token); status != 403 {
 		t.Errorf("nodes with key: %d %s", status, body)
 	}
 
-	if _, errOut, code := e.cli("admin-key", "revoke", "backend", "--org", "acme", "--yes"); code != 0 {
-		t.Fatalf("admin-key revoke: %s", errOut)
+	if out, errOut, code := e.cli("admin-key", "revoke", "backend", "--org", "acme", "--yes"); code != 0 || out != "" {
+		t.Fatalf("admin-key revoke: exit %d stdout %q stderr %s, want empty stdout", code, out, errOut)
 	}
-	if status, _ := e.httpOrgWith("GET", "/v0/members", "", key.Token, ""); status != 401 {
+	if status, _ := e.httpWith("GET", "/v0/organizations/acme/members", "", key.Token); status != 401 {
 		t.Errorf("revoked key: status %d", status)
 	}
-	e.sameOrg("acme", []string{"admin-key", "list", "--org", "acme"}, "GET", "/v0/admin-keys", 200)
+	e.sameOrg([]string{"admin-key", "list", "--org", "acme"}, "GET", "/v0/organizations/acme/admin-keys", 200)
 
 	if _, errOut, code := e.cli("org", "suspend", "acme", "--yes"); code != 0 {
 		t.Fatalf("org suspend: %s", errOut)
@@ -677,7 +675,19 @@ func TestOrganizations(t *testing.T) {
 	}
 
 	// Errors read the same either way.
-	e.sameError([]string{"member", "list"}, "GET", "/v0/members", "", 400)
+	choiceOut, choiceErr, choiceCode := e.cli("member", "list")
+	if choiceCode != 1 || choiceOut != "" {
+		t.Fatalf("member list with no workspace: exit %d stdout %q stderr %s", choiceCode, choiceOut, choiceErr)
+	}
+	_, loginBody := e.httpWith("POST", "/v0/auth/login", `{"email":"member@example.com","password":"member-password-1"}`, "")
+	var memberLogin service.LoginResponse
+	if err := json.Unmarshal([]byte(loginBody), &memberLogin); err != nil {
+		t.Fatal(err)
+	}
+	choiceStatus, choiceBody := e.httpWith("GET", "/v0/sandboxes", "", memberLogin.Token)
+	if choiceStatus != 400 || choiceErr != choiceBody {
+		t.Errorf("member list with no workspace = %d %q from HTTP, CLI stderr %q", choiceStatus, choiceBody, choiceErr)
+	}
 	e.sameError([]string{"org", "get", "missing"}, "GET", "/v0/organizations/missing", "", 404)
 	e.sameError([]string{"org", "create", "acme"}, "POST", "/v0/organizations", `{"slug":"acme"}`, 409)
 }
@@ -701,7 +711,7 @@ func TestSandboxKeys(t *testing.T) {
 	if _, errOut, code := e.cli("subscription", "set", "eu-west", "--plan", "free", "--org", "acme"); code != 0 {
 		t.Fatalf("subscription set: %s", errOut)
 	}
-	if got := e.sameOrg("acme", []string{"key", "list", "--org", "acme"}, "GET", "/v0/sandbox-keys", 200); got != `{"data":[],"pages":{"current":1,"total":1,"per_page":20,"items":0}}`+"\n" {
+	if got := e.sameOrg([]string{"key", "list", "--org", "acme"}, "GET", "/v0/organizations/acme/sandbox-keys", 200); got != `{"data":[],"pages":{"current":1,"total":1,"per_page":20,"items":0}}`+"\n" {
 		t.Errorf("empty key list = %q", got)
 	}
 
@@ -718,7 +728,7 @@ func TestSandboxKeys(t *testing.T) {
 		t.Fatalf("created = %+v", created)
 	}
 
-	status, body := e.httpOrg("acme", "POST", "/v0/sandbox-keys", `{"name":"agent","region":"eu-west"}`)
+	status, body := e.http("POST", "/v0/organizations/acme/sandbox-keys", `{"name":"agent","region":"eu-west"}`)
 	if status != http.StatusCreated {
 		t.Fatalf("POST sandbox-keys: status %d body %s", status, body)
 	}
@@ -729,39 +739,26 @@ func TestSandboxKeys(t *testing.T) {
 	if remote.Name != "agent" || remote.Token == created.Token {
 		t.Errorf("remote key = %+v", remote)
 	}
-	list := e.sameOrg("acme", []string{"key", "list", "--org", "acme"}, "GET", "/v0/sandbox-keys", 200)
+	list := e.sameOrg([]string{"key", "list", "--org", "acme"}, "GET", "/v0/organizations/acme/sandbox-keys", 200)
 	if !strings.Contains(list, `"name":"laptop"`) || !strings.Contains(list, `"name":"agent"`) {
 		t.Errorf("list = %s", list)
 	}
 
-	status, body = e.httpOrg("acme", "DELETE", "/v0/sandbox-keys/agent", "")
-	if status != http.StatusOK {
-		t.Fatalf("DELETE sandbox key: status %d body %s", status, body)
-	}
-	var revoked service.SandboxKey
-	if err := json.Unmarshal([]byte(body), &revoked); err != nil {
-		t.Fatal(err)
-	}
-	if revoked.Name != "agent" || revoked.RevokedAt == nil {
-		t.Errorf("revoked = %+v", revoked)
+	status, body = e.http("DELETE", "/v0/organizations/acme/sandbox-keys/agent", "")
+	if status != http.StatusNoContent || body != "" {
+		t.Fatalf("DELETE sandbox key: status %d body %q, want 204 with empty body", status, body)
 	}
 
 	out, errOut, code = e.cli("key", "revoke", "laptop", "--org", "acme", "--yes")
-	if code != 0 {
-		t.Fatalf("key revoke: exit %d: %s", code, errOut)
+	if code != 0 || out != "" {
+		t.Fatalf("key revoke: exit %d stdout %q stderr %s, want empty stdout", code, out, errOut)
 	}
-	if err := json.Unmarshal([]byte(out), &revoked); err != nil {
-		t.Fatal(err)
-	}
-	if revoked.Name != "laptop" || revoked.RevokedAt == nil {
-		t.Errorf("revoked = %+v", revoked)
-	}
-	e.sameOrg("acme", []string{"key", "list", "--org", "acme"}, "GET", "/v0/sandbox-keys", 200)
+	e.sameOrg([]string{"key", "list", "--org", "acme"}, "GET", "/v0/organizations/acme/sandbox-keys", 200)
 	out, errOut, code = e.cli("key", "revoke", "laptop", "--org", "acme", "--yes")
 	if code != 1 || out != "" {
 		t.Fatalf("revoke a revoked key: exit %d stdout %q stderr %q", code, out, errOut)
 	}
-	status, body = e.httpOrg("acme", "DELETE", "/v0/sandbox-keys/laptop", "")
+	status, body = e.http("DELETE", "/v0/organizations/acme/sandbox-keys/laptop", "")
 	if status != http.StatusNotFound || errOut != body {
 		t.Errorf("revoked key error = %d %q, want 404 %q", status, body, errOut)
 	}
@@ -819,21 +816,14 @@ func TestSetupLinkParity(t *testing.T) {
 	}
 
 	out, errOut, code = e.cli("setup-link", "revoke", created.ID, "--yes")
-	if code != 0 {
-		t.Fatalf("setup-link revoke: exit %d: %s", code, errOut)
-	}
-	var revoked service.SetupLink
-	if err := json.Unmarshal([]byte(out), &revoked); err != nil {
-		t.Fatal(err)
-	}
-	if revoked.ID != created.ID || revoked.Token != "" {
-		t.Errorf("revoked = %+v", revoked)
+	if code != 0 || out != "" {
+		t.Fatalf("setup-link revoke: exit %d stdout %q stderr %s, want empty stdout", code, out, errOut)
 	}
 	e.sameError([]string{"setup-link", "revoke", created.ID, "--yes"}, "DELETE", "/v0/setup-links/"+created.ID, "", 404)
 
 	status, body = e.http("DELETE", "/v0/setup-links/"+remote.ID, "")
-	if status != http.StatusOK {
-		t.Fatalf("DELETE setup link: status %d body %s", status, body)
+	if status != http.StatusNoContent || body != "" {
+		t.Fatalf("DELETE setup link: status %d body %q, want 204 with empty body", status, body)
 	}
 	e.same([]string{"setup-link", "list"}, "GET", "/v0/setup-links", "", 200)
 }
@@ -887,26 +877,19 @@ func TestSandboxesAndUsage(t *testing.T) {
 	e.same([]string{"sandbox", "list"}, "GET", "/v0/sandboxes", "", 200)
 	e.same([]string{"sandbox", "list", "--region", "eu-west", "--status", "started"},
 		"GET", "/v0/sandboxes?region=eu-west&status=started", "", 200)
-	e.sameOrg("acme", []string{"sandbox", "list", "--org", "acme"}, "GET", "/v0/sandboxes", 200)
-	e.sameOrg("acme", []string{"sandbox", "stop", "sb-1", "--region", "eu-west", "--org", "acme"},
-		"POST", "/v0/sandboxes/sb-1/stop?region=eu-west", 200)
+	e.sameOrg([]string{"sandbox", "list", "--org", "acme"}, "GET", "/v0/organizations/acme/sandboxes", 200)
+	e.sameOrg([]string{"sandbox", "stop", "sb-1", "--region", "eu-west", "--org", "acme"},
+		"POST", "/v0/organizations/acme/sandboxes/sb-1/stop?region=eu-west", 200)
 	deleted, errOut, code := e.cli("sandbox", "delete", "sb-1", "--region", "eu-west", "--org", "acme", "--yes")
-	if code != 0 {
-		t.Fatalf("sandbox delete: exit %d: %s", code, errOut)
-	}
-	var gone service.Sandbox
-	if err := json.Unmarshal([]byte(deleted), &gone); err != nil {
-		t.Fatal(err)
-	}
-	if gone.ID != "sb-1" || gone.Status != "destroyed" {
-		t.Errorf("deleted sandbox = %+v", gone)
+	if code != 0 || deleted != "" {
+		t.Fatalf("sandbox delete: exit %d stdout %q stderr %s, want empty stdout", code, deleted, errOut)
 	}
 	// A second delete is a 404 either way.
 	e.sameError([]string{"sandbox", "delete", "sb-1", "--region", "eu-west", "--org", "acme", "--yes"},
-		"DELETE", "/v0/sandboxes/sb-1?region=eu-west", "", 404)
-	e.sameOrg("acme", []string{"usage", "--org", "acme", "--from", "2026-11-01", "--to", "2026-11-03"},
-		"GET", "/v0/usage?from=2026-11-01&to=2026-11-03", 200)
-	e.sameOrg("acme", []string{"limits", "--org", "acme"}, "GET", "/v0/limits", 200)
+		"DELETE", "/v0/organizations/acme/sandboxes/sb-1?region=eu-west", "", 404)
+	e.sameOrg([]string{"usage", "--org", "acme", "--from", "2026-11-01", "--to", "2026-11-03"},
+		"GET", "/v0/organizations/acme/usage?from=2026-11-01&to=2026-11-03", 200)
+	e.sameOrg([]string{"limits", "--org", "acme"}, "GET", "/v0/organizations/acme/limits", 200)
 }
 
 // TestSnapshots exercises listing and deleting a workspace's snapshots
@@ -941,24 +924,16 @@ func TestSnapshots(t *testing.T) {
 		CreatedAt: time.Now().UTC().Truncate(time.Second),
 	})
 
-	e.sameOrg("acme", []string{"snapshot", "list", "--org", "acme"}, "GET", "/v0/snapshots", 200)
-	e.sameOrg("acme", []string{"snapshot", "list", "--region", "eu-west", "--org", "acme"},
-		"GET", "/v0/snapshots?region=eu-west", 200)
+	e.sameOrg([]string{"snapshot", "list", "--org", "acme"}, "GET", "/v0/organizations/acme/snapshots", 200)
+	e.sameOrg([]string{"snapshot", "list", "--region", "eu-west", "--org", "acme"},
+		"GET", "/v0/organizations/acme/snapshots?region=eu-west", 200)
 
 	deleted, errOut, code := e.cli("snapshot", "delete", "ckpt-1", "--region", "eu-west", "--org", "acme", "--yes")
-	if code != 0 {
-		t.Fatalf("snapshot delete: exit %d: %s", code, errOut)
-	}
-	var gone service.Snapshot
-	if err := json.Unmarshal([]byte(deleted), &gone); err != nil {
-		t.Fatal(err)
-	}
-	if gone.Name != "ckpt-1" || gone.Region != "eu-west" || gone.SourceSandboxID != "sb-1" ||
-		gone.Kind != "snapshot" || gone.Status != "active" {
-		t.Errorf("deleted snapshot = %+v", gone)
+	if code != 0 || deleted != "" {
+		t.Fatalf("snapshot delete: exit %d stdout %q stderr %s, want empty stdout", code, deleted, errOut)
 	}
 	e.sameError([]string{"snapshot", "delete", "ckpt-1", "--region", "eu-west", "--org", "acme", "--yes"},
-		"DELETE", "/v0/snapshots/ckpt-1?region=eu-west", "", 404)
+		"DELETE", "/v0/organizations/acme/snapshots/ckpt-1?region=eu-west", "", 404)
 	if got, errOut, code := e.cli("snapshot", "list", "--org", "acme"); code != 0 || got != `{"data":[],"pages":{"current":1,"total":1,"per_page":20,"items":0},"partial_nodes":[]}`+"\n" {
 		t.Errorf("list after delete: exit %d stdout %q stderr %q", code, got, errOut)
 	}
@@ -989,15 +964,15 @@ func TestListCommandsPageSortSearchAndFilter(t *testing.T) {
 		},
 		{
 			name: "members", org: "acme", args: []string{"member", "list", "--org", "acme", "--role", "owner", "--search", "admin", "--sort", "email"},
-			method: "GET", path: "/v0/members?role=owner&q=admin&sort=email",
+			method: "GET", path: "/v0/organizations/acme/members?role=owner&q=admin&sort=email",
 		},
 		{
 			name: "admin keys", org: "acme", args: []string{"admin-key", "list", "--org", "acme", "--status", "active", "--page", "1", "--per-page", "5"},
-			method: "GET", path: "/v0/admin-keys?status=active&page=1&per_page=5",
+			method: "GET", path: "/v0/organizations/acme/admin-keys?status=active&page=1&per_page=5",
 		},
 		{
 			name: "sandbox keys", org: "acme", args: []string{"key", "list", "--org", "acme", "--status", "active", "--sort", "name"},
-			method: "GET", path: "/v0/sandbox-keys?status=active&sort=name",
+			method: "GET", path: "/v0/organizations/acme/sandbox-keys?status=active&sort=name",
 		},
 		{
 			name: "access tokens", args: []string{"token", "list", "--user", adminEmail, "--status", "active", "--sort", "-created", "--page", "1", "--per-page", "5"},
@@ -1031,7 +1006,7 @@ func TestListCommandsPageSortSearchAndFilter(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			if tc.org != "" {
-				e.sameOrg(tc.org, tc.args, tc.method, tc.path, http.StatusOK)
+				e.sameOrg(tc.args, tc.method, tc.path, http.StatusOK)
 				return
 			}
 			e.same(tc.args, tc.method, tc.path, "", http.StatusOK)
@@ -1136,11 +1111,11 @@ func TestArchives(t *testing.T) {
 		ids[sandboxID] = id
 	}
 
-	e.sameOrg("acme", []string{"snapshot", "list", "--org", "acme"}, "GET", "/v0/snapshots", 200)
-	e.sameOrg("acme", []string{"snapshot", "list", "--region", "eu-west", "--org", "acme"},
-		"GET", "/v0/snapshots?region=eu-west", 200)
-	e.sameOrg("acme", []string{"archive", "show", ids["sb-1"], "--org", "acme"},
-		"GET", "/v0/archives/"+ids["sb-1"], 200)
+	e.sameOrg([]string{"snapshot", "list", "--org", "acme"}, "GET", "/v0/organizations/acme/snapshots", 200)
+	e.sameOrg([]string{"snapshot", "list", "--region", "eu-west", "--org", "acme"},
+		"GET", "/v0/organizations/acme/snapshots?region=eu-west", 200)
+	e.sameOrg([]string{"archive", "show", ids["sb-1"], "--org", "acme"},
+		"GET", "/v0/organizations/acme/archives/"+ids["sb-1"], 200)
 
 	// Restore both archives, one through each entry point.
 	restored, errOut, code := e.cli("archive", "restore", ids["sb-1"], "--org", "acme")
@@ -1160,7 +1135,7 @@ func TestArchives(t *testing.T) {
 		t.Errorf("restored sandbox = %+v, %v", sandbox, ok)
 	}
 
-	status, body := e.httpOrg("acme", "POST", "/v0/archives/"+ids["sb-2"]+"/restore", "")
+	status, body := e.http("POST", "/v0/organizations/acme/archives/"+ids["sb-2"]+"/restore", "")
 	if status != http.StatusOK {
 		t.Fatalf("HTTP restore: status %d: %s", status, body)
 	}
@@ -1174,29 +1149,15 @@ func TestArchives(t *testing.T) {
 
 	// Delete both archives, one through each entry point.
 	deleted, errOut, code := e.cli("archive", "delete", ids["sb-1"], "--org", "acme", "--yes")
-	if code != 0 {
-		t.Fatalf("archive delete: exit %d: %s", code, errOut)
-	}
-	var firstDeleted service.Snapshot
-	if err := json.Unmarshal([]byte(deleted), &firstDeleted); err != nil {
-		t.Fatal(err)
-	}
-	if firstDeleted.ID != ids["sb-1"] || firstDeleted.Status != "active" || firstDeleted.Kind != "archive" {
-		t.Errorf("deleted = %+v", firstDeleted)
+	if code != 0 || deleted != "" {
+		t.Fatalf("archive delete: exit %d stdout %q stderr %s, want empty stdout", code, deleted, errOut)
 	}
 
-	status, body = e.httpOrg("acme", "DELETE", "/v0/archives/"+ids["sb-2"], "")
-	if status != http.StatusOK {
-		t.Fatalf("HTTP delete: status %d: %s", status, body)
+	status, body = e.http("DELETE", "/v0/organizations/acme/archives/"+ids["sb-2"], "")
+	if status != http.StatusNoContent || body != "" {
+		t.Fatalf("HTTP delete: status %d body %q, want 204 with empty body", status, body)
 	}
-	var secondDeleted service.Snapshot
-	if err := json.Unmarshal([]byte(body), &secondDeleted); err != nil {
-		t.Fatal(err)
-	}
-	if secondDeleted.ID != ids["sb-2"] || secondDeleted.Status != "active" || secondDeleted.Kind != "archive" {
-		t.Errorf("HTTP deleted = %+v", secondDeleted)
-	}
-	e.sameOrg("acme", []string{"snapshot", "list", "--org", "acme"}, "GET", "/v0/snapshots", 200)
+	e.sameOrg([]string{"snapshot", "list", "--org", "acme"}, "GET", "/v0/organizations/acme/snapshots", 200)
 }
 
 func TestMonitoring(t *testing.T) {
@@ -1311,10 +1272,10 @@ func TestPlansSettingsAndSignup(t *testing.T) {
 	}
 	e.same([]string{"plan", "show", small.ID}, "GET", "/v0/plans/"+small.ID, "", 200)
 	e.same([]string{"plan", "list"}, "GET", "/v0/plans", "", 200)
-	cleared := e.same([]string{"plan", "update", "small", "--name", "Smaller", "--max-vcpus", "unlimited", "--max-memory", "1GB"},
+	e.same([]string{"plan", "update", "small", "--name", "Smaller", "--max-vcpus", "unlimited", "--max-memory", "1GB"},
 		"PATCH", "/v0/plans/small", `{"name":"Smaller","max_vcpus":null,"max_memory_mb":1024}`, 200)
-	if got, errOut, code := e.cli("plan", "delete", "small", "--yes"); code != 0 || got != cleared {
-		t.Fatalf("plan delete: exit %d stdout %s stderr %s\nwant %s", code, got, errOut, cleared)
+	if got, errOut, code := e.cli("plan", "delete", "small", "--yes"); code != 0 || got != "" {
+		t.Fatalf("plan delete: exit %d stdout %q stderr %s, want empty stdout", code, got, errOut)
 	}
 	e.sameError([]string{"plan", "show", "small"}, "GET", "/v0/plans/small", "", 404)
 
@@ -1360,19 +1321,19 @@ func TestSubscriptions(t *testing.T) {
 	if code != 1 || out != "" {
 		t.Fatalf("key create without a subscription: exit %d stdout %q", code, out)
 	}
-	status, got := e.httpOrg("acme", "POST", "/v0/sandbox-keys", `{"name":"laptop","region":"eu-west"}`)
+	status, got := e.http("POST", "/v0/organizations/acme/sandbox-keys", `{"name":"laptop","region":"eu-west"}`)
 	if status != http.StatusNotFound || errOut != got {
 		t.Fatalf("key create without a subscription: status %d error %q, want 404 %q", status, errOut, got)
 	}
-	if got := e.sameOrg("acme", []string{"subscription", "list", "--org", "acme"}, "GET", "/v0/subscriptions", 200); got != `{"data":[]}`+"\n" {
+	if got := e.sameOrg([]string{"subscription", "list", "--org", "acme"}, "GET", "/v0/organizations/acme/subscriptions", 200); got != `{"data":[]}`+"\n" {
 		t.Errorf("empty subscription list = %q", got)
 	}
 
-	created := e.sameOrgBody("acme", []string{"subscription", "set", "eu-west", "--plan", "free", "--max-sandboxes", "1", "--org", "acme"},
-		"PATCH", "/v0/subscriptions/eu-west", `{"plan":"free","max_sandboxes":1}`, 200)
-	e.sameOrg("acme", []string{"subscription", "list", "--org", "acme"}, "GET", "/v0/subscriptions", 200)
-	e.sameOrg("acme", []string{"limits", "--org", "acme"}, "GET", "/v0/limits", 200)
-	regions := e.sameOrg("acme", []string{"region", "list", "--org", "acme"}, "GET", "/v0/regions", 200)
+	e.sameOrgBody([]string{"subscription", "set", "eu-west", "--plan", "free", "--max-sandboxes", "1", "--org", "acme"},
+		"PATCH", "/v0/organizations/acme/subscriptions/eu-west", `{"plan":"free","max_sandboxes":1}`, 200)
+	e.sameOrg([]string{"subscription", "list", "--org", "acme"}, "GET", "/v0/organizations/acme/subscriptions", 200)
+	e.sameOrg([]string{"limits", "--org", "acme"}, "GET", "/v0/organizations/acme/limits", 200)
+	regions := e.sameOrg([]string{"region", "list", "--org", "acme"}, "GET", "/v0/organizations/acme/regions", 200)
 	if !strings.Contains(regions, `"slug":"eu-west"`) {
 		t.Errorf("regions = %s", regions)
 	}
@@ -1382,15 +1343,12 @@ func TestSubscriptions(t *testing.T) {
 		t.Fatalf("key create: %s", errOut)
 	}
 
-	// Removing the subscription returns the same object either way.
+	// Removing the subscription prints nothing in --json mode.
 	out, errOut, code = e.cli("subscription", "remove", "eu-west", "--org", "acme", "--yes")
-	if code != 0 {
-		t.Fatalf("subscription remove: exit %d: %s", code, errOut)
+	if code != 0 || out != "" {
+		t.Fatalf("subscription remove: exit %d stdout %q stderr %s, want empty stdout", code, out, errOut)
 	}
-	if out != created {
-		t.Fatalf("subscription remove = %s, want the set output %s", out, created)
-	}
-	if got := e.sameOrg("acme", []string{"subscription", "list", "--org", "acme"}, "GET", "/v0/subscriptions", 200); got != `{"data":[]}`+"\n" {
+	if got := e.sameOrg([]string{"subscription", "list", "--org", "acme"}, "GET", "/v0/organizations/acme/subscriptions", 200); got != `{"data":[]}`+"\n" {
 		t.Errorf("subscription list after remove = %q", got)
 	}
 }
@@ -1484,12 +1442,12 @@ func TestDNSProfiles(t *testing.T) {
 
 	// Delete through the CLI, then through HTTP.
 	deleted, errOut, code := e.cli("dns-profile", "delete", "cf-eu-2", "--yes")
-	if code != 0 || !strings.Contains(deleted, `"name":"cf-eu-2"`) {
-		t.Fatalf("dns-profile delete: exit %d stdout %s stderr %s", code, deleted, errOut)
+	if code != 0 || deleted != "" {
+		t.Fatalf("dns-profile delete: exit %d stdout %q stderr %s, want empty stdout", code, deleted, errOut)
 	}
 	e.sameError([]string{"dns-profile", "show", "cf-eu-2"}, "GET", "/v0/dns-profiles/cf-eu-2", "", 404)
-	if status, body := e.http("DELETE", "/v0/dns-profiles/cf-us", ""); status != http.StatusOK {
-		t.Fatalf("DELETE dns-profile: status %d body %s", status, body)
+	if status, body := e.http("DELETE", "/v0/dns-profiles/cf-us", ""); status != http.StatusNoContent || body != "" {
+		t.Fatalf("DELETE dns-profile: status %d body %q, want 204 with empty body", status, body)
 	}
 	if got := e.same([]string{"dns-profile", "list"}, "GET", "/v0/dns-profiles", "", 200); got != `{"data":[]}`+"\n" {
 		t.Errorf("list after delete = %q", got)
@@ -1601,12 +1559,12 @@ func TestStorageProfiles(t *testing.T) {
 
 	// Delete through the CLI, then through HTTP.
 	deleted, errOut, code := e.cli("storage-profile", "delete", "backups-1", "--yes")
-	if code != 0 || !strings.Contains(deleted, `"name":"backups-1"`) {
-		t.Fatalf("storage-profile delete: exit %d stdout %s stderr %s", code, deleted, errOut)
+	if code != 0 || deleted != "" {
+		t.Fatalf("storage-profile delete: exit %d stdout %q stderr %s, want empty stdout", code, deleted, errOut)
 	}
 	e.sameError([]string{"storage-profile", "show", "backups-1"}, "GET", "/v0/storage-profiles/backups-1", "", 404)
-	if status, body := e.http("DELETE", "/v0/storage-profiles/backups-2", ""); status != http.StatusOK {
-		t.Fatalf("DELETE storage-profile: status %d body %s", status, body)
+	if status, body := e.http("DELETE", "/v0/storage-profiles/backups-2", ""); status != http.StatusNoContent || body != "" {
+		t.Fatalf("DELETE storage-profile: status %d body %q, want 204 with empty body", status, body)
 	}
 	if got := e.same([]string{"storage-profile", "list"}, "GET", "/v0/storage-profiles", "", 200); got != `{"data":[]}`+"\n" {
 		t.Errorf("list after delete = %q", got)
@@ -1765,8 +1723,8 @@ func TestAccessTokenParity(t *testing.T) {
 		t.Errorf("a token creates a token: %d %s", status, body)
 	}
 
-	if _, errOut, code := e.cli("token", "revoke", "ci", "--user", adminEmail, "--yes"); code != 0 {
-		t.Fatalf("token revoke: %s", errOut)
+	if out, errOut, code := e.cli("token", "revoke", "ci", "--user", adminEmail, "--yes"); code != 0 || out != "" {
+		t.Fatalf("token revoke: exit %d stdout %q stderr %s, want empty stdout", code, out, errOut)
 	}
 	if status, _ := e.httpWith("GET", "/v0/nodes", "", tok.Token); status != 401 {
 		t.Errorf("revoked token: status %d", status)

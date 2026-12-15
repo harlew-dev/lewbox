@@ -51,8 +51,12 @@ func (h Clusters) Destroy(w http.ResponseWriter, r *http.Request) {
 		h.respond(w, 0, nil, err)
 		return
 	}
-	resp, err := h.svc.RemoveCluster(r.Context(), r.PathValue("cluster"), force)
-	h.respond(w, http.StatusOK, resp, err)
+	_, err = h.svc.RemoveCluster(r.Context(), r.PathValue("cluster"), force)
+	if err != nil {
+		h.respond(w, 0, nil, err)
+		return
+	}
+	writeNoContent(w)
 }
 
 // Check runs the cluster checks now.

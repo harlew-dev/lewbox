@@ -1,6 +1,8 @@
 ---
 title: Run the orchestrator
 description: Start the Lewbox server, create the first admin, and know where its data lives.
+order: 3
+section: Set up
 ---
 
 The orchestrator is `lewbox serve`. It serves the API, keeps the database, and checks every registered cluster in the background.

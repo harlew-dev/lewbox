@@ -1,6 +1,8 @@
 ---
 title: Configuration
 description: Every environment variable, file and default Lewbox uses, in one place.
+order: 2
+section: Reference
 ---
 
 Flags win over environment variables, which win over saved settings, which win over defaults.

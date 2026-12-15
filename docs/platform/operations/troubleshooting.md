@@ -1,6 +1,8 @@
 ---
 title: Troubleshooting
 description: Common errors from lewbox install, node add and cluster checks, and how to fix them.
+order: 6
+section: Operations
 ---
 
 Start here:

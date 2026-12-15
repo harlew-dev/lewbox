@@ -334,7 +334,7 @@ function CreateKey({
           <SecretReveal secret={key.token} label="Copy management key">
             <Steps aria-label="Using the key">
               <Step title="Call the API with it">
-                <CodeBlock code={`curl -H "Authorization: Bearer $LEWBOX_KEY" ${serverURL()}/v0/organization`} />
+                <CodeBlock code={`curl -H "Authorization: Bearer $LEWBOX_KEY" ${serverURL()}/v0/organizations/${org.slug}`} />
               </Step>
               <Step title="Or sign in the CLI with it">
                 <CodeBlock code={`lewbox login ${serverURL()} --token`} />

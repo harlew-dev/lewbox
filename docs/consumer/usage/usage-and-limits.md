@@ -1,6 +1,8 @@
 ---
 title: Usage and limits
 description: The usage Lewbox meters, your plan's limits, and what happens at a limit.
+order: 1
+section: Usage
 ---
 
 Your workspace runs in one region with one plan. Usage is metered for the workspace; the plan sets what it may use there.

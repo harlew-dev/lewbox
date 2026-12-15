@@ -15,8 +15,8 @@ export function createSetupLink(input: SetupLinkInput): Promise<SetupLink> {
   return request<SetupLink>('/v0/setup-links', { method: 'POST', body: input })
 }
 
-export function revokeSetupLink(id: string): Promise<SetupLink> {
-  return request<SetupLink>(`/v0/setup-links/${ref(id)}`, { method: 'DELETE' })
+export function revokeSetupLink(id: string): Promise<void> {
+  return request<void>(`/v0/setup-links/${ref(id)}`, { method: 'DELETE' })
 }
 
 // Public: the plan and region names behind a setup token. The token travels

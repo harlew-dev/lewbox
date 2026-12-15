@@ -13,8 +13,8 @@ export function updateDNSProfile(profileRef: string, input: DNSProfileInput): Pr
   return request<DNSProfile>(`/v0/dns-profiles/${ref(profileRef)}`, { method: 'PATCH', body: input })
 }
 
-export function deleteDNSProfile(profileRef: string): Promise<DNSProfile> {
-  return request<DNSProfile>(`/v0/dns-profiles/${ref(profileRef)}`, { method: 'DELETE' })
+export function deleteDNSProfile(profileRef: string): Promise<void> {
+  return request<void>(`/v0/dns-profiles/${ref(profileRef)}`, { method: 'DELETE' })
 }
 
 export function testDNSProfile(profileRef: string): Promise<DNSProfile> {

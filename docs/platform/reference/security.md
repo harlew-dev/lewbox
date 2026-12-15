@@ -1,6 +1,8 @@
 ---
 title: Security
 description: What Lewbox stores, how secrets are protected, and what to watch for when you run it.
+order: 7
+section: Reference
 ---
 
 ## What Lewbox stores
@@ -9,7 +11,7 @@ description: What Lewbox stores, how secrets are protected, and what to watch fo
 |---|---|---|
 | Cluster admin tokens (`avm_…`) | Orchestrator database | Encrypted with AES-256-GCM using the keyring. Only the last 4 characters are ever shown. Replace one with `lewbox cluster repair` or `cluster set --admin-token-stdin` |
 | The keyring | `keyring.key` next to the database | `0600`. Lewbox refuses a keyring others can read |
-| Passwords | Orchestrator database | PBKDF2-HMAC-SHA256, 600,000 iterations, random salt |
+| Passwords | Orchestrator database | Argon2id (19 MiB, 2 passes), random salt. A PBKDF2 hash from an older version is replaced at that account's next sign-in |
 | Session tokens (`lbs_…`) | Database: SHA-256 hash only. Your machine: `~/.config/lewbox/credentials.json` (`0600`) | 30 days. Ended by logout, a password change, or disabling the account |
 | Organization API keys (`lba_…`) | Database: SHA-256 hash, the first 12 and last 4 characters | Shown once at creation. Expire after 90 days by default. Stop at once when revoked or when the organization is suspended. Can only read their own organization |
 | Browser sessions | Cookie `__Host-lewbox_session` (TLS) or `lewbox_session`, and a hashed row in the orchestrator database | 7 days at most, and 12 hours without a request |

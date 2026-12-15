@@ -3,7 +3,7 @@ import { MemoryRouter } from 'react-router'
 import { describe, expect, it } from 'vitest'
 import { AppLinkProvider } from '../components/app-link'
 import { AuthProvider } from '../lib/auth'
-import { json, stubAPI, type Call } from '../test/render'
+import { json, noContent, stubAPI, type Call } from '../test/render'
 import { AccountPage } from './account'
 
 const user = {
@@ -80,7 +80,6 @@ describe('AccountPage', () => {
     expect(screen.getByRole('button', { name: 'Copy access token' })).toBeInTheDocument()
     expect(screen.getByText(/lewbox login .* --token/)).toBeInTheDocument()
     const create = calls.find((call) => call.method === 'POST' && call.url === '/v0/access-tokens')
-    expect(create?.org).toBeNull()
     expect(create?.body).toEqual({
       name: 'deploy',
       expires_in: '90d',
@@ -195,7 +194,7 @@ describe('AccountPage', () => {
   it('lists tokens and revokes one', async () => {
     const calls = stubAccount({
       'GET /v0/access-tokens': () => json(200, { data: [record] }),
-      [`DELETE /v0/access-tokens/${record.id}`]: () => json(200, { ...record, status: 'revoked' }),
+      [`DELETE /v0/access-tokens/${record.id}`]: () => noContent(),
     })
     renderAccount()
 

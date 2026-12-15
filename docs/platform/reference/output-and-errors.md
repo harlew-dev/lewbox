@@ -1,6 +1,8 @@
 ---
 title: Output and errors
 description: Text for people, JSON for scripts, and the error codes and exit codes both use.
+order: 3
+section: Reference
 ---
 
 ## Text and JSON
@@ -16,6 +18,8 @@ lewbox node list | jq -r '.data[].name'   # JSON, automatically
 ```
 
 For every command that maps to an API route, JSON output is **byte-for-byte the HTTP API's response body**, on one line, so a script can switch between the CLI and the API without changing its parsing. Lists are always `{"data": [...]}`, and `data` is never `null`. The exceptions are about your own session: `login` leaves out the token, and `whoami` adds `context` and `api_url`. CLI-only commands (`status`, `context list`, `install`, `node add`, `update`) print their own JSON objects.
+
+Delete, remove and revoke commands answer `204` with no body. With `--json` they print nothing at all; in text mode they print one confirmation line built from the name you typed, such as `Deleted plan starter.` or `Revoked access token ci.`.
 
 Progress (checks, commands about to run, installer output) goes to **stderr**. stdout only carries the result.
 
@@ -39,7 +43,7 @@ On a terminal, the CLI prints `Error: <message>` instead, followed by any failed
 | `conflict` | 409 | The input is valid but the current state forbids it (last node, last admin, a region still being set up) |
 | `invalid_request` | 422 | A parsed value breaks a rule (`details.field` names the field), or a quota is reached (no field) |
 | `rate_limited` | 429 | Too many requests, sign-in attempts or creations. `details.retry_after_seconds` (and the `Retry-After` header) says how long to wait |
-| `unavailable` | 503 | A dependency is down (AerolVM, the database, S3, Cloudflare). `Retry-After` says how long to wait |
+| `unavailable` | 503 | A dependency is down (AerolVM, the database, S3, Cloudflare), or too many passwords are being checked at once. `Retry-After` says how long to wait |
 | `internal` | 500 | A bug. The body carries a `request_id`; the orchestrator's log has the cause under it |
 | `precondition_failed` | — | CLI-only: a check on this machine failed. `details` lists the checks; it is never an HTTP response |
 

@@ -253,13 +253,13 @@ func TestSandboxKeyAccess(t *testing.T) {
 		t.Fatal(err)
 	}
 	keyCtx := WithPrincipal(context.Background(), p)
-	if _, err := s.CreateSandboxKey(keyCtx, "", CreateSandboxKeyRequest{Name: "agent"}); err != nil {
+	if _, err := s.CreateSandboxKey(keyCtx, "acme", CreateSandboxKeyRequest{Name: "agent"}); err != nil {
 		t.Fatalf("admin key creates a sandbox key: %v", err)
 	}
-	if list, err := s.ListSandboxKeys(keyCtx, ListSandboxKeysRequest{Org: ""}); err != nil || len(list.Data) != 3 {
+	if list, err := s.ListSandboxKeys(keyCtx, ListSandboxKeysRequest{Org: "acme"}); err != nil || len(list.Data) != 3 {
 		t.Fatalf("admin key lists sandbox keys = %+v, %v", list, err)
 	}
-	if _, err := s.RevokeSandboxKey(keyCtx, "", "shared"); err != nil {
+	if _, err := s.RevokeSandboxKey(keyCtx, "acme", "shared"); err != nil {
 		t.Fatalf("admin key revokes a sandbox key: %v", err)
 	}
 }

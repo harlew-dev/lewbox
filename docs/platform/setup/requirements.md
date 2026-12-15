@@ -1,6 +1,8 @@
 ---
 title: Requirements
 description: What the orchestrator and each AerolVM node need — operating system, privileges, ports and network.
+order: 1
+section: Set up
 ---
 
 ## The orchestrator

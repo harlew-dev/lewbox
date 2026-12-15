@@ -1,6 +1,8 @@
 ---
 title: Advanced AerolVM settings
 description: Per-cluster private-network blocking, sandbox timeouts, size caps, lifecycle timers and the Firecracker pool and boot wait, applied on every node.
+order: 4
+section: Clusters
 ---
 
 A cluster has a small set of AerolVM settings Lewbox manages for you. They are stored on the cluster and written into Lewbox's own files on every node by `lewbox node configure`. Their defaults are safe: private networks are blocked, and the Docker timeout is set to a value Lewbox needs.

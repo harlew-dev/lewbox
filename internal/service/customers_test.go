@@ -515,10 +515,15 @@ func TestCustomerRoutesNeedAnInstanceAdmin(t *testing.T) {
 		t.Fatal(err)
 	}
 	keyCtx := WithPrincipal(context.Background(), keyPrincipal)
-	if regions, err := s.ListRegions(keyCtx, ""); err != nil || len(regions.Data) != 1 {
+	if regions, err := s.ListRegions(keyCtx, org.Slug); err != nil || len(regions.Data) != 1 {
 		t.Errorf("regions with a key = %+v, %v", regions, err)
 	} else if regions.Data[0].Plan == nil || regions.Data[0].Plan.Slug != "free" || regions.Data[0].Limits == nil {
 		t.Errorf("region plan = %+v", regions.Data[0])
+	}
+	if _, err := s.ListRegions(keyCtx, ""); err == nil {
+		t.Error("an admin key listed all-workspace regions without choosing one")
+	} else {
+		wantCode(t, err, CodeBadRequest)
 	}
 }
 

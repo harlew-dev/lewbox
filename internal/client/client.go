@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/harlew-dev/lewbox/internal/backend"
@@ -32,6 +33,12 @@ type Client struct {
 	baseURL string
 	token   string
 	http    *http.Client
+
+	// An admin key's own workspace is read from GET /v0/profile once, the
+	// first time a workspace route is called without one.
+	orgMu        sync.Mutex
+	orgLoaded    bool
+	orgWorkspace string
 }
 
 var _ backend.Backend = (*Client)(nil)
@@ -97,10 +104,8 @@ func (c *Client) ListAccessTokens(ctx context.Context, req service.ListAccessTok
 }
 
 // RevokeAccessToken revokes an access token.
-func (c *Client) RevokeAccessToken(ctx context.Context, user, ref string) (service.AccessToken, error) {
-	var out service.AccessToken
-	err := c.do(ctx, http.MethodDelete, "/v0/access-tokens/"+url.PathEscape(ref)+userQuery(user), nil, &out, defaultTimeout)
-	return out, err
+func (c *Client) RevokeAccessToken(ctx context.Context, user, ref string) error {
+	return c.do(ctx, http.MethodDelete, "/v0/access-tokens/"+url.PathEscape(ref)+userQuery(user), nil, nil, defaultTimeout)
 }
 
 // userQuery is "?user=<ref>", or nothing for the caller's own account.
@@ -191,21 +196,20 @@ func (c *Client) GetUser(ctx context.Context, ref string) (service.User, error) 
 }
 
 // RemoveUser removes an account.
-func (c *Client) RemoveUser(ctx context.Context, ref string) (service.User, error) {
+func (c *Client) RemoveUser(ctx context.Context, ref string) error {
+	return c.do(ctx, http.MethodDelete, "/v0/users/"+url.PathEscape(ref), nil, nil, defaultTimeout)
+}
+
+// DisableUser blocks sign-in.
+func (c *Client) DisableUser(ctx context.Context, ref string) (service.User, error) {
 	var out service.User
-	err := c.do(ctx, http.MethodDelete, "/v0/users/"+url.PathEscape(ref), nil, &out, defaultTimeout)
+	err := c.do(ctx, http.MethodPost, "/v0/users/"+url.PathEscape(ref)+"/suspension", nil, &out, defaultTimeout)
 	return out, err
 }
 
-// SetUserDisabled blocks or allows sign-in.
-func (c *Client) SetUserDisabled(ctx context.Context, ref string, disabled bool) (service.User, error) {
-	method := http.MethodDelete
-	if disabled {
-		method = http.MethodPost
-	}
-	var out service.User
-	err := c.do(ctx, method, "/v0/users/"+url.PathEscape(ref)+"/suspension", nil, &out, defaultTimeout)
-	return out, err
+// EnableUser allows sign-in again.
+func (c *Client) EnableUser(ctx context.Context, ref string) error {
+	return c.do(ctx, http.MethodDelete, "/v0/users/"+url.PathEscape(ref)+"/suspension", nil, nil, defaultTimeout)
 }
 
 // SetPassword changes an account's password.
@@ -274,11 +278,9 @@ func (c *Client) Overview(ctx context.Context) (service.Overview, error) {
 }
 
 // RemoveCluster unregisters a cluster.
-func (c *Client) RemoveCluster(ctx context.Context, ref string, force bool) (service.Cluster, error) {
+func (c *Client) RemoveCluster(ctx context.Context, ref string, force bool) error {
 	path := "/v0/clusters/" + url.PathEscape(ref) + "?force=" + strconv.FormatBool(force)
-	var out service.Cluster
-	err := c.do(ctx, http.MethodDelete, path, nil, &out, defaultTimeout)
-	return out, err
+	return c.do(ctx, http.MethodDelete, path, nil, nil, defaultTimeout)
 }
 
 // ResolveCluster finds a cluster by cluster or node reference. A ref may
@@ -391,11 +393,9 @@ func (c *Client) GetNode(ctx context.Context, ref string) (service.Node, error) 
 }
 
 // RemoveNode removes a node.
-func (c *Client) RemoveNode(ctx context.Context, ref string, req service.RemoveNodeRequest) (service.Node, error) {
+func (c *Client) RemoveNode(ctx context.Context, ref string, req service.RemoveNodeRequest) error {
 	path := "/v0/nodes/" + url.PathEscape(ref) + "?force=" + strconv.FormatBool(req.Force)
-	var out service.Node
-	err := c.do(ctx, http.MethodDelete, path, nil, &out, defaultTimeout)
-	return out, err
+	return c.do(ctx, http.MethodDelete, path, nil, nil, defaultTimeout)
 }
 
 // ReportNodeSettings records the profile versions a node applied.
@@ -433,29 +433,37 @@ func (c *Client) CreateOrganization(ctx context.Context, req service.CreateOrgan
 	return out, err
 }
 
-// GetOrganization returns an organization by ID or slug, or the admin key's
-// own organization when ref is empty.
+// GetOrganization returns an organization by ID or slug. With no ref and an
+// admin key, it looks up the key's own workspace.
 func (c *Client) GetOrganization(ctx context.Context, ref string) (service.Organization, error) {
-	path := "/v0/organization"
-	if ref != "" {
-		path = "/v0/organizations/" + url.PathEscape(ref)
+	path, err := c.workspacePath(ctx, ref, "")
+	if err != nil {
+		return service.Organization{}, err
 	}
 	var out service.Organization
-	err := c.do(ctx, http.MethodGet, path, nil, &out, defaultTimeout)
+	err = c.do(ctx, http.MethodGet, path, nil, &out, defaultTimeout)
 	return out, err
 }
 
 // UpdateOrganization renames, suspends or restores an organization.
 func (c *Client) UpdateOrganization(ctx context.Context, ref string, req service.UpdateOrganizationRequest) (service.Organization, error) {
+	path, err := c.workspacePath(ctx, ref, "")
+	if err != nil {
+		return service.Organization{}, err
+	}
 	var out service.Organization
-	err := c.do(ctx, http.MethodPatch, "/v0/organizations/"+url.PathEscape(ref), req, &out, defaultTimeout)
+	err = c.do(ctx, http.MethodPatch, path, req, &out, defaultTimeout)
 	return out, err
 }
 
 // ListRegions returns the regions a caller can use.
 func (c *Client) ListRegions(ctx context.Context, org string) (service.RegionList, error) {
+	path, err := c.scopedPath(ctx, org, "/regions", "/v0/regions")
+	if err != nil {
+		return service.RegionList{}, err
+	}
 	var out service.RegionList
-	err := c.doOrg(ctx, org, http.MethodGet, "/v0/regions", nil, &out)
+	err = c.do(ctx, http.MethodGet, path, nil, &out, defaultTimeout)
 	return out, err
 }
 
@@ -500,10 +508,8 @@ func (c *Client) ListSetupLinks(ctx context.Context, req service.ListSetupLinksR
 }
 
 // RevokeSetupLink deletes an unused setup link.
-func (c *Client) RevokeSetupLink(ctx context.Context, id string) (service.SetupLink, error) {
-	var out service.SetupLink
-	err := c.do(ctx, http.MethodDelete, "/v0/setup-links/"+url.PathEscape(id), nil, &out, defaultTimeout)
-	return out, err
+func (c *Client) RevokeSetupLink(ctx context.Context, id string) error {
+	return c.do(ctx, http.MethodDelete, "/v0/setup-links/"+url.PathEscape(id), nil, nil, defaultTimeout)
 }
 
 // ListPlans returns every plan.
@@ -535,10 +541,8 @@ func (c *Client) UpdatePlan(ctx context.Context, ref string, req service.UpdateP
 }
 
 // DeletePlan removes a plan that no subscription uses.
-func (c *Client) DeletePlan(ctx context.Context, ref string) (service.Plan, error) {
-	var out service.Plan
-	err := c.do(ctx, http.MethodDelete, "/v0/plans/"+url.PathEscape(ref), nil, &out, defaultTimeout)
-	return out, err
+func (c *Client) DeletePlan(ctx context.Context, ref string) error {
+	return c.do(ctx, http.MethodDelete, "/v0/plans/"+url.PathEscape(ref), nil, nil, defaultTimeout)
 }
 
 // ListDNSProfiles returns every DNS profile.
@@ -570,10 +574,8 @@ func (c *Client) UpdateDNSProfile(ctx context.Context, ref string, req service.U
 }
 
 // DeleteDNSProfile removes a DNS profile no cluster uses.
-func (c *Client) DeleteDNSProfile(ctx context.Context, ref string) (service.DNSProfile, error) {
-	var out service.DNSProfile
-	err := c.do(ctx, http.MethodDelete, "/v0/dns-profiles/"+url.PathEscape(ref), nil, &out, defaultTimeout)
-	return out, err
+func (c *Client) DeleteDNSProfile(ctx context.Context, ref string) error {
+	return c.do(ctx, http.MethodDelete, "/v0/dns-profiles/"+url.PathEscape(ref), nil, nil, defaultTimeout)
 }
 
 // TestDNSProfile tests a DNS profile's token now.
@@ -619,10 +621,8 @@ func (c *Client) UpdateStorageProfile(ctx context.Context, ref string, req servi
 }
 
 // DeleteStorageProfile removes a storage profile no cluster uses.
-func (c *Client) DeleteStorageProfile(ctx context.Context, ref string) (service.StorageProfile, error) {
-	var out service.StorageProfile
-	err := c.do(ctx, http.MethodDelete, "/v0/storage-profiles/"+url.PathEscape(ref), nil, &out, defaultTimeout)
-	return out, err
+func (c *Client) DeleteStorageProfile(ctx context.Context, ref string) error {
+	return c.do(ctx, http.MethodDelete, "/v0/storage-profiles/"+url.PathEscape(ref), nil, nil, defaultTimeout)
 }
 
 // TestStorageProfile tests a storage profile's bucket and key now.
@@ -642,24 +642,33 @@ func (c *Client) StorageProfileCredentials(ctx context.Context, ref string) (ser
 
 // ListSubscriptions returns an organization's subscriptions.
 func (c *Client) ListSubscriptions(ctx context.Context, org string) (service.SubscriptionList, error) {
+	path, err := c.workspacePath(ctx, org, "/subscriptions")
+	if err != nil {
+		return service.SubscriptionList{}, err
+	}
 	var out service.SubscriptionList
-	err := c.doOrg(ctx, org, http.MethodGet, "/v0/subscriptions", nil, &out)
+	err = c.do(ctx, http.MethodGet, path, nil, &out, defaultTimeout)
 	return out, err
 }
 
 // SetSubscription creates or changes a subscription.
 func (c *Client) SetSubscription(ctx context.Context, org, region string, req service.SetSubscriptionRequest) (service.Subscription, error) {
+	path, err := c.workspacePath(ctx, org, "/subscriptions/"+url.PathEscape(region))
+	if err != nil {
+		return service.Subscription{}, err
+	}
 	var out service.Subscription
-	err := c.doOrg(ctx, org, http.MethodPatch, "/v0/subscriptions/"+url.PathEscape(region), req, &out)
+	err = c.do(ctx, http.MethodPatch, path, req, &out, defaultTimeout)
 	return out, err
 }
 
 // DeleteSubscription removes a subscription.
-func (c *Client) DeleteSubscription(ctx context.Context, org, region string, force bool) (service.Subscription, error) {
-	path := "/v0/subscriptions/" + url.PathEscape(region) + "?force=" + strconv.FormatBool(force)
-	var out service.Subscription
-	err := c.doOrg(ctx, org, http.MethodDelete, path, nil, &out)
-	return out, err
+func (c *Client) DeleteSubscription(ctx context.Context, org, region string, force bool) error {
+	path, err := c.workspacePath(ctx, org, "/subscriptions/"+url.PathEscape(region)+"?force="+strconv.FormatBool(force))
+	if err != nil {
+		return err
+	}
+	return c.do(ctx, http.MethodDelete, path, nil, nil, defaultTimeout)
 }
 
 // ListMembers returns an organization's members.
@@ -669,30 +678,44 @@ func (c *Client) ListMembers(ctx context.Context, req service.ListMembersRequest
 		query.Set("role", req.Role)
 	}
 	addListQuery(query, req.ListQuery)
+	path, err := c.workspacePath(ctx, req.Org, withQuery("/members", query))
+	if err != nil {
+		return service.MemberList{}, err
+	}
 	var out service.MemberList
-	err := c.doOrg(ctx, req.Org, http.MethodGet, withQuery("/v0/members", query), nil, &out)
+	err = c.do(ctx, http.MethodGet, path, nil, &out, defaultTimeout)
 	return out, err
 }
 
 // AddMember adds an account to an organization.
 func (c *Client) AddMember(ctx context.Context, org string, req service.AddMemberRequest) (service.Member, error) {
+	path, err := c.workspacePath(ctx, org, "/members")
+	if err != nil {
+		return service.Member{}, err
+	}
 	var out service.Member
-	err := c.doOrg(ctx, org, http.MethodPost, "/v0/members", req, &out)
+	err = c.do(ctx, http.MethodPost, path, req, &out, defaultTimeout)
 	return out, err
 }
 
 // SetMemberRole changes a member's role.
 func (c *Client) SetMemberRole(ctx context.Context, org, ref string, req service.SetMemberRoleRequest) (service.Member, error) {
+	path, err := c.workspacePath(ctx, org, "/members/"+url.PathEscape(ref))
+	if err != nil {
+		return service.Member{}, err
+	}
 	var out service.Member
-	err := c.doOrg(ctx, org, http.MethodPatch, "/v0/members/"+url.PathEscape(ref), req, &out)
+	err = c.do(ctx, http.MethodPatch, path, req, &out, defaultTimeout)
 	return out, err
 }
 
 // RemoveMember removes a member.
-func (c *Client) RemoveMember(ctx context.Context, org, ref string) (service.Member, error) {
-	var out service.Member
-	err := c.doOrg(ctx, org, http.MethodDelete, "/v0/members/"+url.PathEscape(ref), nil, &out)
-	return out, err
+func (c *Client) RemoveMember(ctx context.Context, org, ref string) error {
+	path, err := c.workspacePath(ctx, org, "/members/"+url.PathEscape(ref))
+	if err != nil {
+		return err
+	}
+	return c.do(ctx, http.MethodDelete, path, nil, nil, defaultTimeout)
 }
 
 // ListAdminKeys returns an organization's admin keys.
@@ -702,23 +725,33 @@ func (c *Client) ListAdminKeys(ctx context.Context, req service.ListAdminKeysReq
 		query.Set("status", req.Status)
 	}
 	addListQuery(query, req.ListQuery)
+	path, err := c.workspacePath(ctx, req.Org, withQuery("/admin-keys", query))
+	if err != nil {
+		return service.AdminKeyList{}, err
+	}
 	var out service.AdminKeyList
-	err := c.doOrg(ctx, req.Org, http.MethodGet, withQuery("/v0/admin-keys", query), nil, &out)
+	err = c.do(ctx, http.MethodGet, path, nil, &out, defaultTimeout)
 	return out, err
 }
 
 // CreateAdminKey creates an admin key and returns its token once.
 func (c *Client) CreateAdminKey(ctx context.Context, org string, req service.CreateAdminKeyRequest) (service.NewAdminKey, error) {
+	path, err := c.workspacePath(ctx, org, "/admin-keys")
+	if err != nil {
+		return service.NewAdminKey{}, err
+	}
 	var out service.NewAdminKey
-	err := c.doOrg(ctx, org, http.MethodPost, "/v0/admin-keys", req, &out)
+	err = c.do(ctx, http.MethodPost, path, req, &out, defaultTimeout)
 	return out, err
 }
 
 // RevokeAdminKey revokes an admin key.
-func (c *Client) RevokeAdminKey(ctx context.Context, org, ref string) (service.AdminKey, error) {
-	var out service.AdminKey
-	err := c.doOrg(ctx, org, http.MethodDelete, "/v0/admin-keys/"+url.PathEscape(ref), nil, &out)
-	return out, err
+func (c *Client) RevokeAdminKey(ctx context.Context, org, ref string) error {
+	path, err := c.workspacePath(ctx, org, "/admin-keys/"+url.PathEscape(ref))
+	if err != nil {
+		return err
+	}
+	return c.do(ctx, http.MethodDelete, path, nil, nil, defaultTimeout)
 }
 
 // ListSandboxKeys returns an organization's sandbox keys.
@@ -728,23 +761,33 @@ func (c *Client) ListSandboxKeys(ctx context.Context, req service.ListSandboxKey
 		query.Set("status", req.Status)
 	}
 	addListQuery(query, req.ListQuery)
+	path, err := c.workspacePath(ctx, req.Org, withQuery("/sandbox-keys", query))
+	if err != nil {
+		return service.SandboxKeyList{}, err
+	}
 	var out service.SandboxKeyList
-	err := c.doOrg(ctx, req.Org, http.MethodGet, withQuery("/v0/sandbox-keys", query), nil, &out)
+	err = c.do(ctx, http.MethodGet, path, nil, &out, defaultTimeout)
 	return out, err
 }
 
 // CreateSandboxKey mints a sandbox key and returns its token once.
 func (c *Client) CreateSandboxKey(ctx context.Context, org string, req service.CreateSandboxKeyRequest) (service.NewSandboxKey, error) {
+	path, err := c.workspacePath(ctx, org, "/sandbox-keys")
+	if err != nil {
+		return service.NewSandboxKey{}, err
+	}
 	var out service.NewSandboxKey
-	err := c.doOrg(ctx, org, http.MethodPost, "/v0/sandbox-keys", req, &out)
+	err = c.do(ctx, http.MethodPost, path, req, &out, defaultTimeout)
 	return out, err
 }
 
 // RevokeSandboxKey revokes a sandbox key.
-func (c *Client) RevokeSandboxKey(ctx context.Context, org, ref string) (service.SandboxKey, error) {
-	var out service.SandboxKey
-	err := c.doOrg(ctx, org, http.MethodDelete, "/v0/sandbox-keys/"+url.PathEscape(ref), nil, &out)
-	return out, err
+func (c *Client) RevokeSandboxKey(ctx context.Context, org, ref string) error {
+	path, err := c.workspacePath(ctx, org, "/sandbox-keys/"+url.PathEscape(ref))
+	if err != nil {
+		return err
+	}
+	return c.do(ctx, http.MethodDelete, path, nil, nil, defaultTimeout)
 }
 
 // ListSandboxes returns mirrored sandboxes, optionally filtered.
@@ -760,27 +803,41 @@ func (c *Client) ListSandboxes(ctx context.Context, req service.ListSandboxesReq
 		query.Set("organization", req.Organization)
 	}
 	addListQuery(query, req.ListQuery)
+	path, err := c.scopedPath(ctx, req.Org, withQuery("/sandboxes", query), withQuery("/v0/sandboxes", query))
+	if err != nil {
+		return service.SandboxList{}, err
+	}
 	var out service.SandboxList
-	err := c.doOrg(ctx, req.Org, http.MethodGet, withQuery("/v0/sandboxes", query), nil, &out)
+	err = c.do(ctx, http.MethodGet, path, nil, &out, defaultTimeout)
 	return out, err
 }
 
 // StopSandbox stops a sandbox on its cluster.
 func (c *Client) StopSandbox(ctx context.Context, id string, req service.RegionScope) (service.Sandbox, error) {
+	rest := sandboxActionPath(id, "stop", req.Region)
+	path, err := c.scopedPath(ctx, req.Org, rest, "/v0"+rest)
+	if err != nil {
+		return service.Sandbox{}, err
+	}
 	var out service.Sandbox
-	err := c.request(ctx, http.MethodPost, sandboxActionPath(id, "stop", req.Region), req.Org, nil, &out, lifecycleTimeout)
+	err = c.request(ctx, http.MethodPost, path, nil, &out, lifecycleTimeout)
 	return out, err
 }
 
 // DeleteSandbox deletes a sandbox on its cluster.
-func (c *Client) DeleteSandbox(ctx context.Context, id string, req service.RegionScope) (service.Sandbox, error) {
-	var out service.Sandbox
-	err := c.request(ctx, http.MethodDelete, sandboxActionPath(id, "", req.Region), req.Org, nil, &out, lifecycleTimeout)
-	return out, err
+func (c *Client) DeleteSandbox(ctx context.Context, id string, req service.RegionScope) error {
+	rest := sandboxActionPath(id, "", req.Region)
+	path, err := c.scopedPath(ctx, req.Org, rest, "/v0"+rest)
+	if err != nil {
+		return err
+	}
+	return c.request(ctx, http.MethodDelete, path, nil, nil, lifecycleTimeout)
 }
 
+// sandboxActionPath is the suffix shared by a workspace's sandbox route and
+// the all-workspace route.
 func sandboxActionPath(id, action, region string) string {
-	path := "/v0/sandboxes/" + url.PathEscape(id)
+	path := "/sandboxes/" + url.PathEscape(id)
 	if action != "" {
 		path += "/" + action
 	}
@@ -809,41 +866,61 @@ func (c *Client) ListSnapshots(ctx context.Context, req service.ListSnapshotsReq
 		query.Set("summary", req.Summary)
 	}
 	addListQuery(query, req.ListQuery)
+	rest := withQuery("/snapshots", query)
+	path, err := c.scopedPath(ctx, req.Org, rest, "/v0"+rest)
+	if err != nil {
+		return service.SnapshotList{}, err
+	}
 	var out service.SnapshotList
-	err := c.request(ctx, http.MethodGet, withQuery("/v0/snapshots", query), req.Org, nil, &out, longTimeout)
+	err = c.request(ctx, http.MethodGet, path, nil, &out, longTimeout)
 	return out, err
 }
 
 // DeleteSnapshot deletes a snapshot on its cluster.
-func (c *Client) DeleteSnapshot(ctx context.Context, name string, req service.RegionScope) (service.Snapshot, error) {
-	path := "/v0/snapshots/" + url.PathEscape(name)
+func (c *Client) DeleteSnapshot(ctx context.Context, name string, req service.RegionScope) error {
+	rest := "/snapshots/" + url.PathEscape(name)
 	if req.Region != "" {
-		path += "?region=" + url.QueryEscape(req.Region)
+		rest += "?region=" + url.QueryEscape(req.Region)
 	}
-	var out service.Snapshot
-	err := c.request(ctx, http.MethodDelete, path, req.Org, nil, &out, longTimeout)
-	return out, err
+	path, err := c.scopedPath(ctx, req.Org, rest, "/v0"+rest)
+	if err != nil {
+		return err
+	}
+	return c.request(ctx, http.MethodDelete, path, nil, nil, longTimeout)
 }
 
 // GetArchive returns one archive by ID.
 func (c *Client) GetArchive(ctx context.Context, id string, req service.RegionScope) (service.Snapshot, error) {
+	rest := "/archives/" + url.PathEscape(id)
+	path, err := c.scopedPath(ctx, req.Org, rest, "/v0"+rest)
+	if err != nil {
+		return service.Snapshot{}, err
+	}
 	var out service.Snapshot
-	err := c.doOrg(ctx, req.Org, http.MethodGet, "/v0/archives/"+url.PathEscape(id), nil, &out)
+	err = c.do(ctx, http.MethodGet, path, nil, &out, defaultTimeout)
 	return out, err
 }
 
 // RestoreArchive creates a new sandbox from an archive.
 func (c *Client) RestoreArchive(ctx context.Context, id string, req service.RegionScope) (service.RestoredArchive, error) {
+	rest := "/archives/" + url.PathEscape(id) + "/restore"
+	path, err := c.scopedPath(ctx, req.Org, rest, "/v0"+rest)
+	if err != nil {
+		return service.RestoredArchive{}, err
+	}
 	var out service.RestoredArchive
-	err := c.request(ctx, http.MethodPost, "/v0/archives/"+url.PathEscape(id)+"/restore", req.Org, nil, &out, lifecycleTimeout)
+	err = c.request(ctx, http.MethodPost, path, nil, &out, lifecycleTimeout)
 	return out, err
 }
 
 // DeleteArchive removes an archive.
-func (c *Client) DeleteArchive(ctx context.Context, id string, req service.RegionScope) (service.Snapshot, error) {
-	var out service.Snapshot
-	err := c.request(ctx, http.MethodDelete, "/v0/archives/"+url.PathEscape(id), req.Org, nil, &out, longTimeout)
-	return out, err
+func (c *Client) DeleteArchive(ctx context.Context, id string, req service.RegionScope) error {
+	rest := "/archives/" + url.PathEscape(id)
+	path, err := c.scopedPath(ctx, req.Org, rest, "/v0"+rest)
+	if err != nil {
+		return err
+	}
+	return c.request(ctx, http.MethodDelete, path, nil, nil, longTimeout)
 }
 
 // Usage returns metered usage.
@@ -858,33 +935,118 @@ func (c *Client) Usage(ctx context.Context, req service.UsageRequest) (service.U
 	if req.Granularity != "" {
 		query.Set("granularity", req.Granularity)
 	}
-	path := "/v0/usage"
+	rest := "/usage"
 	if len(query) > 0 {
-		path += "?" + query.Encode()
+		rest += "?" + query.Encode()
+	}
+	path, err := c.scopedPath(ctx, req.Org, rest, "/v0"+rest)
+	if err != nil {
+		return service.Usage{}, err
 	}
 	var out service.Usage
-	err := c.doOrg(ctx, req.Org, http.MethodGet, path, nil, &out)
+	err = c.do(ctx, http.MethodGet, path, nil, &out, defaultTimeout)
 	return out, err
 }
 
 // Limits returns an organization's limits and live use.
 func (c *Client) Limits(ctx context.Context, org string) (service.LimitsReport, error) {
+	path, err := c.workspacePath(ctx, org, "/limits")
+	if err != nil {
+		return service.LimitsReport{}, err
+	}
 	var out service.LimitsReport
-	err := c.doOrg(ctx, org, http.MethodGet, "/v0/limits", nil, &out)
+	err = c.do(ctx, http.MethodGet, path, nil, &out, defaultTimeout)
 	return out, err
 }
 
-// doOrg is do for the member and admin-key routes, which name their
-// organization in a header ("" leaves it to the admin key).
-func (c *Client) doOrg(ctx context.Context, org, method, path string, in, out any) error {
-	return c.request(ctx, method, path, org, in, out, defaultTimeout)
+const adminKeyTokenPrefix = "lba_"
+
+func chooseWorkspaceError() error {
+	return &service.Error{Code: service.CodeBadRequest, Message: "choose a workspace"}
+}
+
+func workspaceNotFoundError() error {
+	return &service.Error{Code: service.CodeNotFound, Message: "workspace not found"}
+}
+
+// orgPrefix resolves the workspace path prefix. ok is false when no workspace
+// is chosen and the caller is not an admin key, so the caller may use the
+// all-workspace route. An admin key's own workspace is looked up once.
+func (c *Client) orgPrefix(ctx context.Context, org string) (prefix string, ok bool, err error) {
+	org = strings.TrimSpace(org)
+	if org == "" {
+		if !strings.HasPrefix(c.token, adminKeyTokenPrefix) {
+			return "", false, nil
+		}
+		own, err := c.adminKeyWorkspace(ctx)
+		if err != nil {
+			return "", false, err
+		}
+		org = own
+	}
+	if org == "." || org == ".." {
+		return "", false, workspaceNotFoundError()
+	}
+	return "/v0/organizations/" + url.PathEscape(org), true, nil
+}
+
+// workspacePath builds a route that exists only under a workspace.
+func (c *Client) workspacePath(ctx context.Context, org, rest string) (string, error) {
+	prefix, ok, err := c.orgPrefix(ctx, org)
+	if err != nil {
+		return "", err
+	}
+	if !ok {
+		return "", chooseWorkspaceError()
+	}
+	return prefix + rest, nil
+}
+
+// scopedPath builds a workspace route, or fleet when no workspace is chosen
+// and the caller is not an admin key.
+func (c *Client) scopedPath(ctx context.Context, org, rest, fleet string) (string, error) {
+	prefix, ok, err := c.orgPrefix(ctx, org)
+	if err != nil {
+		return "", err
+	}
+	if !ok {
+		return fleet, nil
+	}
+	return prefix + rest, nil
+}
+
+// adminKeyWorkspace reads the admin key's own workspace from /v0/profile
+// once per client.
+func (c *Client) adminKeyWorkspace(ctx context.Context) (string, error) {
+	c.orgMu.Lock()
+	defer c.orgMu.Unlock()
+	if c.orgLoaded {
+		return c.orgWorkspace, nil
+	}
+	var me service.Me
+	if err := c.do(ctx, http.MethodGet, "/v0/profile", nil, &me, defaultTimeout); err != nil {
+		return "", err
+	}
+	if me.Via != "admin_key" || me.Organization == nil {
+		return "", chooseWorkspaceError()
+	}
+	org := me.Organization.Slug
+	if org == "" {
+		org = me.Organization.ID
+	}
+	if org == "" {
+		return "", chooseWorkspaceError()
+	}
+	c.orgWorkspace = org
+	c.orgLoaded = true
+	return org, nil
 }
 
 func (c *Client) do(ctx context.Context, method, path string, in, out any, timeout time.Duration) error {
-	return c.request(ctx, method, path, "", in, out, timeout)
+	return c.request(ctx, method, path, in, out, timeout)
 }
 
-func (c *Client) request(ctx context.Context, method, path, org string, in, out any, timeout time.Duration) error {
+func (c *Client) request(ctx context.Context, method, path string, in, out any, timeout time.Duration) error {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
@@ -905,9 +1067,6 @@ func (c *Client) request(ctx context.Context, method, path, org string, in, out 
 	}
 	if c.token != "" {
 		req.Header.Set("Authorization", "Bearer "+c.token)
-	}
-	if org != "" {
-		req.Header.Set("Lewbox-Organization", org)
 	}
 
 	res, err := c.http.Do(req)
@@ -946,7 +1105,7 @@ func (c *Client) request(ctx context.Context, method, path, org string, in, out 
 		}
 		return fmt.Errorf("%s %s: HTTP %d: %s", method, path, res.StatusCode, strings.TrimSpace(string(data)))
 	}
-	if out == nil {
+	if res.StatusCode == http.StatusNoContent || out == nil {
 		return nil
 	}
 	if err := json.Unmarshal(data, out); err != nil {

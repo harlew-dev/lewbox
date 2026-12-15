@@ -397,8 +397,8 @@ for i in $(seq 30); do
 	sleep 1
 done
 [[ $leader == node-2 ]] && pass "node-2 is the cluster's Raft leader" || fail "could not make node-2 the leader (got '$leader')"
-out=$(lb node-1 node remove node-2 --yes --json --force)
-expect "removed node-2" '.name == "node-2"' "$out"
+out=$(lb node-1 node remove node-2 --yes --json --force) || fail "remove node-2 failed"
+[[ -z $out ]] && pass "removed node-2 (empty --json output)" || { echo "$out" >&2; fail "remove node-2 printed a body"; }
 c=$(lb node-1 cluster check "$CLUSTER" --json)
 expect "one node left" '.nodes == 1' "$c"
 m=$(compose exec -T node-1 sh -c 'curl -s -H "Authorization: Bearer $(grep ^SB_PAT_TOKEN= /etc/sandboxd/sandboxd.env | cut -d= -f2)" http://127.0.0.1:21212/v1/cluster/members')

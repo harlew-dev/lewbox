@@ -52,10 +52,14 @@ export function json(status: number, body: unknown): Response {
   })
 }
 
+// noContent is the empty 204 every successful DELETE answers.
+export function noContent(): Response {
+  return new Response(null, { status: 204 })
+}
+
 export interface Call {
   method: string
   url: string
-  org: string | null
   body: unknown
 }
 
@@ -74,11 +78,9 @@ export function stubAPI(
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = typeof input === 'string' ? input : input.toString()
       const method = init?.method ?? 'GET'
-      const headers = new Headers(init?.headers)
       const call: Call = {
         method,
         url,
-        org: headers.get('Lewbox-Organization'),
         body: typeof init?.body === 'string' ? JSON.parse(init.body) : undefined,
       }
       calls.push(call)

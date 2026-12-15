@@ -1,6 +1,8 @@
 ---
 title: Quickstart
 description: Create a workspace, get a sandbox API key, and run a first sandbox.
+order: 1
+section: Get started
 ---
 
 This walkthrough takes a few minutes. You need a browser and Node or Python for the SDK.

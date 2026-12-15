@@ -39,8 +39,12 @@ func (h Users) Show(w http.ResponseWriter, r *http.Request) {
 
 // Destroy removes an account.
 func (h Users) Destroy(w http.ResponseWriter, r *http.Request) {
-	resp, err := h.svc.RemoveUser(r.Context(), r.PathValue("user"))
-	h.respond(w, http.StatusOK, resp, err)
+	_, err := h.svc.RemoveUser(r.Context(), r.PathValue("user"))
+	if err != nil {
+		h.respond(w, 0, nil, err)
+		return
+	}
+	writeNoContent(w)
 }
 
 // UserSuspension blocks or allows an account's sign-in.
@@ -54,8 +58,12 @@ func (h UserSuspension) Store(w http.ResponseWriter, r *http.Request) {
 
 // Destroy lifts an account's suspension.
 func (h UserSuspension) Destroy(w http.ResponseWriter, r *http.Request) {
-	resp, err := h.svc.SetUserDisabled(r.Context(), r.PathValue("user"), false)
-	h.respond(w, http.StatusOK, resp, err)
+	_, err := h.svc.SetUserDisabled(r.Context(), r.PathValue("user"), false)
+	if err != nil {
+		h.respond(w, 0, nil, err)
+		return
+	}
+	writeNoContent(w)
 }
 
 // UserPassword changes an account's password.

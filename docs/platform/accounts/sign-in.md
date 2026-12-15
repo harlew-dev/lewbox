@@ -1,6 +1,8 @@
 ---
 title: Sign in
 description: Sign in to an orchestrator from any machine, switch between orchestrators with contexts, and use Lewbox from scripts and CI.
+order: 1
+section: Accounts
 ---
 
 ## Sign in

@@ -10,12 +10,17 @@ import (
 // name.
 type AdminKeys struct{ *server }
 
-// Index lists the organization's admin keys.
+// Index lists the workspace's admin keys.
 func (h AdminKeys) Index(w http.ResponseWriter, r *http.Request) {
+	org, err := workspaceOrganization(r)
+	if err != nil {
+		h.respond(w, 0, nil, err)
+		return
+	}
 	query := r.URL.Query()
 	resp, err := h.svc.ListAdminKeys(r.Context(), service.ListAdminKeysRequest{
 		ListQuery: listQuery(query),
-		Org:       r.Header.Get(OrganizationHeader),
+		Org:       org,
 		Status:    query.Get("status"),
 	})
 	h.respond(w, http.StatusOK, resp, err)
@@ -23,17 +28,31 @@ func (h AdminKeys) Index(w http.ResponseWriter, r *http.Request) {
 
 // Store creates an admin key and returns its token once.
 func (h AdminKeys) Store(w http.ResponseWriter, r *http.Request) {
+	org, err := workspaceOrganization(r)
+	if err != nil {
+		h.respond(w, 0, nil, err)
+		return
+	}
 	var req service.CreateAdminKeyRequest
 	if err := h.decode(w, r, &req); err != nil {
 		h.respond(w, 0, nil, err)
 		return
 	}
-	resp, err := h.svc.CreateAdminKey(r.Context(), r.Header.Get(OrganizationHeader), req)
+	resp, err := h.svc.CreateAdminKey(r.Context(), org, req)
 	h.respond(w, http.StatusCreated, resp, err)
 }
 
 // Destroy revokes an admin key.
 func (h AdminKeys) Destroy(w http.ResponseWriter, r *http.Request) {
-	resp, err := h.svc.RevokeAdminKey(r.Context(), r.Header.Get(OrganizationHeader), r.PathValue("admin_key"))
-	h.respond(w, http.StatusOK, resp, err)
+	org, err := workspaceOrganization(r)
+	if err != nil {
+		h.respond(w, 0, nil, err)
+		return
+	}
+	_, err = h.svc.RevokeAdminKey(r.Context(), org, r.PathValue("admin_key"))
+	if err != nil {
+		h.respond(w, 0, nil, err)
+		return
+	}
+	writeNoContent(w)
 }

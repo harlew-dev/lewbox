@@ -128,8 +128,7 @@ func (s *Service) DeleteArchive(ctx context.Context, id string, req RegionScope)
 }
 
 // findArchive reads one archive for the caller and checks that the
-// organization is theirs. A non-admin must name a workspace, except that an
-// admin key falls back to its own.
+// organization is theirs. A non-admin must name a workspace.
 func (s *Service) findArchive(ctx context.Context, id string, req RegionScope, need access) (db.Archive, db.Cluster, db.Organization, Principal, error) {
 	p, err := requirePrincipal(ctx)
 	if err != nil {

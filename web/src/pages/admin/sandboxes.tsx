@@ -33,7 +33,7 @@ export function FleetSandboxesPage() {
   const sandboxes = useLoad(
     `sandboxes:${list.key()}`,
     () =>
-      api.listSandboxes({
+      api.listSandboxes(undefined, {
         ...listQuery(state, spec),
         status: state.filters.status,
         region: state.filters.region,

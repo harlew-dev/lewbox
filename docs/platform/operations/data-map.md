@@ -1,6 +1,8 @@
 ---
 title: Data map
 description: What personal data Lewbox stores, where, for how long, who can see it, and how to export or delete it.
+order: 4
+section: Operations
 ---
 
 Lewbox is a single process with one SQLite database and one keyring file. It holds accounts, the workspaces they belong to, and the metadata of the sandboxes those workspaces run. It does not hold sandbox contents, and it never sends email.

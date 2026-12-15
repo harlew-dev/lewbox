@@ -1,11 +1,17 @@
 import type { Usage } from '../../types/usage'
-import { query, request } from './client'
+import { query, ref, request } from './client'
 
-export function getUsage(filter: {
-  from?: string
-  to?: string
-  granularity?: 'hour' | 'day'
-  org?: string
-}): Promise<Usage> {
-  return request<Usage>(`/v0/usage${query(filter)}`, { org: filter.org })
+export function getUsage(
+  org: string | undefined,
+  filter: {
+    from?: string
+    to?: string
+    granularity?: 'hour' | 'day'
+  },
+): Promise<Usage> {
+  const search = query({ from: filter.from, to: filter.to, granularity: filter.granularity })
+  if (org) {
+    return request<Usage>(`/v0/organizations/${ref(org)}/usage${search}`)
+  }
+  return request<Usage>(`/v0/usage${search}`)
 }

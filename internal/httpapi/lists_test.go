@@ -25,7 +25,7 @@ func TestPagedListsRejectBadParameters(t *testing.T) {
 		t.Fatal(err)
 	}
 	token := ts.bearer(t)
-	headers := map[string]string{"Authorization": "Bearer " + token, "Lewbox-Organization": "acme"}
+	headers := map[string]string{"Authorization": "Bearer " + token}
 
 	cases := []struct {
 		path  string
@@ -33,12 +33,12 @@ func TestPagedListsRejectBadParameters(t *testing.T) {
 	}{
 		{"/v0/organizations", "status"},
 		{"/v0/users", "status"},
-		{"/v0/sandboxes", "status"},
-		{"/v0/snapshots", "status"},
+		{"/v0/organizations/acme/sandboxes", "status"},
+		{"/v0/organizations/acme/snapshots", "status"},
 		{"/v0/nodes", "role"},
-		{"/v0/members", "role"},
-		{"/v0/sandbox-keys", "status"},
-		{"/v0/admin-keys", "status"},
+		{"/v0/organizations/acme/members", "role"},
+		{"/v0/organizations/acme/sandbox-keys", "status"},
+		{"/v0/organizations/acme/admin-keys", "status"},
 		{"/v0/access-tokens", "status"},
 		{"/v0/setup-links", "status"},
 	}

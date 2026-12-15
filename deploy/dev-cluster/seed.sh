@@ -65,10 +65,12 @@ login() {
 write_auth() { printf 'Authorization: Bearer %s\n' "$2" >"$1"; }
 
 # call AUTH ORG METHOD PATH [JSON] prints the body and dies on a non-2xx answer.
+# When ORG is set, PATH is a workspace suffix such as /members and is placed
+# under /v0/organizations/$ORG.
 call() {
 	local auth=$1 org=$2 method=$3 path=$4 data=${5-} code
+	[[ -z $org ]] || path="/v0/organizations/$org${path#/v0}"
 	local args=(-sS -X "$method" -H "@$auth" -H 'Content-Type: application/json')
-	[[ -n $org ]] && args+=(-H "Lewbox-Organization: $org")
 	if [[ -n $data ]]; then
 		printf '%s' "$data" >"$TMP/request.json"
 		args+=(--data-binary "@$TMP/request.json")
@@ -233,12 +235,12 @@ if [[ -n $key ]]; then
 	if jq -e '.expired == true' >/dev/null <<<"$key"; then
 		die "sandbox key \"$KEY_NAME\" exists but has expired. Revoke it, then run ./dev.sh seed again:
   Portal: Workspace → Keys → $KEY_NAME → Revoke
-  API:    curl -X DELETE -H \"Authorization: Bearer <your token>\" -H \"Lewbox-Organization: $ORG_SLUG\" $API/v0/sandbox-keys/$KEY_NAME"
+  API:    curl -X DELETE -H \"Authorization: Bearer <your token>\" $API/v0/organizations/$ORG_SLUG/sandbox-keys/$KEY_NAME"
 	fi
 	if [[ ! -f $SEED_ENV ]]; then
 		die "sandbox key \"$KEY_NAME\" already exists, but its token was not saved in $SEED_ENV (it is only shown once). Revoke the key, then run ./dev.sh seed again:
   Portal: Workspace → Keys → $KEY_NAME → Revoke
-  API:    curl -X DELETE -H \"Authorization: Bearer <your token>\" -H \"Lewbox-Organization: $ORG_SLUG\" $API/v0/sandbox-keys/$KEY_NAME"
+  API:    curl -X DELETE -H \"Authorization: Bearer <your token>\" $API/v0/organizations/$ORG_SLUG/sandbox-keys/$KEY_NAME"
 	fi
 	# shellcheck disable=SC1090
 	source "$SEED_ENV"

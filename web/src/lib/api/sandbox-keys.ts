@@ -11,16 +11,16 @@ export async function listSandboxKeys(
   org: string,
   filter: SandboxKeyListQuery = {},
 ): Promise<SandboxKeyList> {
-  return toPage(await request<PageBody<SandboxKey>>(`/v0/sandbox-keys${query(filter)}`, { org }))
+  return toPage(await request<PageBody<SandboxKey>>(`/v0/organizations/${ref(org)}/sandbox-keys${query(filter)}`))
 }
 
 export function createSandboxKey(
   org: string,
   input: { name: string; region?: string; expires_in: KeyLifetime },
 ): Promise<NewSandboxKey> {
-  return request<NewSandboxKey>('/v0/sandbox-keys', { method: 'POST', body: input, org })
+  return request<NewSandboxKey>(`/v0/organizations/${ref(org)}/sandbox-keys`, { method: 'POST', body: input })
 }
 
-export function revokeSandboxKey(org: string, keyRef: string): Promise<SandboxKey> {
-  return request<SandboxKey>(`/v0/sandbox-keys/${ref(keyRef)}`, { method: 'DELETE', org })
+export function revokeSandboxKey(org: string, keyRef: string): Promise<void> {
+  return request<void>(`/v0/organizations/${ref(org)}/sandbox-keys/${ref(keyRef)}`, { method: 'DELETE' })
 }

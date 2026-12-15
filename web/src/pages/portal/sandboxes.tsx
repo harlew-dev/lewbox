@@ -80,9 +80,8 @@ function SandboxList() {
   const sandboxes = useLoad(
     `sandboxes:${org.slug}:${list.key()}`,
     () =>
-      api.listSandboxes({
+      api.listSandboxes(org.slug, {
         ...listQuery(state, sandboxSpec),
-        org: org.slug,
         status: state.filters.status,
       }),
     {

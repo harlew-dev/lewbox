@@ -7,8 +7,7 @@ import (
 )
 
 // Organizations are the tenants (workspaces). {organization} is an ID or
-// slug. The member and admin-key routes act on the organization named by the
-// Lewbox-Organization header, or on an admin key's own organization.
+// slug.
 type Organizations struct{ *server }
 
 // Index lists organizations.
@@ -37,24 +36,27 @@ func (h Organizations) Store(w http.ResponseWriter, r *http.Request) {
 
 // Show returns one organization.
 func (h Organizations) Show(w http.ResponseWriter, r *http.Request) {
-	resp, err := h.svc.GetOrganization(r.Context(), r.PathValue("organization"))
+	org, err := workspaceOrganization(r)
+	if err != nil {
+		h.respond(w, 0, nil, err)
+		return
+	}
+	resp, err := h.svc.GetOrganization(r.Context(), org)
 	h.respond(w, http.StatusOK, resp, err)
 }
 
 // Update renames, suspends or restores an organization.
 func (h Organizations) Update(w http.ResponseWriter, r *http.Request) {
+	org, err := workspaceOrganization(r)
+	if err != nil {
+		h.respond(w, 0, nil, err)
+		return
+	}
 	var req service.UpdateOrganizationRequest
 	if err := h.decode(w, r, &req); err != nil {
 		h.respond(w, 0, nil, err)
 		return
 	}
-	resp, err := h.svc.UpdateOrganization(r.Context(), r.PathValue("organization"), req)
-	h.respond(w, http.StatusOK, resp, err)
-}
-
-// Current returns the organization the request acts on: the header's, or an
-// admin key's own.
-func (h Organizations) Current(w http.ResponseWriter, r *http.Request) {
-	resp, err := h.svc.GetOrganization(r.Context(), r.Header.Get(OrganizationHeader))
+	resp, err := h.svc.UpdateOrganization(r.Context(), org, req)
 	h.respond(w, http.StatusOK, resp, err)
 }
