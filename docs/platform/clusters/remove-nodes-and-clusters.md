@@ -19,7 +19,7 @@ It asks you to confirm (`--yes` skips the question). Then Lewbox:
 4. removes it from the cluster in AerolVM;
 5. removes it from Lewbox.
 
-If the node still owns sandboxes, AerolVM refuses. Stop them first, or pass `--force` to remove the node anyway: its sandboxes are then lost.
+If the node still owns sandboxes, AerolVM refuses. Stop them first, or pass `--force` to remove the node anyway: its sandboxes are then lost. AerolVM v0.7.13 or later also refuses, without `--force`, while sandbox creates are on their way to the node, even if it owns none; run the command again in a moment.
 
 Lewbox refuses these removals, before changing anything:
 

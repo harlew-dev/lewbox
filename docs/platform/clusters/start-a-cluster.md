@@ -53,9 +53,9 @@ Checking this machine
   ✓ os: Linux
   ✓ sudo: sudo works without a password
   ✓ ports: ports 21212, 7000, 7001, 7002, 7003 are free
-AerolVM v0.7.11
+AerolVM v0.7.14
   ✓ install.sh verified (sha256 checked)
-  → sudo bash ~/.cache/lewbox/aerolvm/v0.7.11/install.sh --version v0.7.11 --pat-scope host --node-name node-1 --public-host 10.0.0.5 --no-start
+  → sudo bash ~/.cache/lewbox/aerolvm/v0.7.14/install.sh --version v0.7.14 --pat-scope host --node-name node-1 --public-host 10.0.0.5 --no-start
   …
   ✓ installed; sandboxd is stopped until this node starts or joins a cluster
 ```
@@ -75,7 +75,7 @@ Set the cluster's [advanced AerolVM settings](advanced-settings.md) on the same 
 
 ```text
 Starting a cluster
-  → sudo bash …/install.sh --version v0.7.11 --pat-scope host init --role mixed --node-id node-1 --advertise 10.0.0.5 --token worker=******:1m
+  → sudo bash …/install.sh --version v0.7.14 --pat-scope host init --role mixed --node-id node-1 --advertise 10.0.0.5 --token worker=******:1m
 The cluster is up. This node, node-1, is its first server and its leader.
 Lewbox settings
   ✓ wrote /etc/sandboxd/lewbox-create-policy.yaml, /etc/sandboxd/lewbox.env and /etc/systemd/system/sandboxd.service.d/lewbox.conf, restarted sandboxd
@@ -111,11 +111,11 @@ nodes            : 1
 runtime          : docker
 slug             : eu-west
 status           : ready
-version          : v0.7.11
+version          : v0.7.14
 
 CHECK         OK   DETAIL
-health        yes  v0.7.11, 1 node(s)
-version       yes  v0.7.11
+health        yes  v0.7.14, 1 node(s)
+version       yes  v0.7.14
 admin_token   yes  admin on team *
 members       yes  1 member(s)
 runtime       yes  members support docker
@@ -126,7 +126,7 @@ create policy yes  1 node(s) enforce docker
 private_egress yes private networks blocked; every member runs AerolVM v0.7.0 or later, which enforces it
 
 NAME    CLUSTER  ROLE   VERSION  ALIVE  URL
-node-1  eu-west  mixed  v0.7.11  yes    http://10.0.0.5:21212
+node-1  eu-west  mixed  v0.7.14  yes    http://10.0.0.5:21212
 ```
 
 Running `node add` again is safe: AerolVM's `init` doesn't start a second cluster, and Lewbox checks the registered cluster instead of creating another admin token.

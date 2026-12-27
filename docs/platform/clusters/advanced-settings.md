@@ -75,7 +75,7 @@ limits:
   max_disk_gb: 50
 ```
 
-They apply to the size a sandbox really gets. A create that leaves out `cpu`, `memoryMB` or `diskGB` gets AerolVM's default (1 CPU, 1024 MB, 10 GB), and that default is checked too. That is why a cap below the default is refused: it would refuse every create that leaves the size out. A refused create gets `403 create_policy_denied` naming the rule. Resizes are checked too; a new policy never changes a sandbox that already runs. See [Limit what users can create](https://github.com/aerol-ai/microvm/blob/v0.7.11/docs/src/content/docs/enterprise/create-policy.mdx) in AerolVM's documentation.
+They apply to the size a sandbox really gets. A create that leaves out `cpu`, `memoryMB` or `diskGB` gets AerolVM's default (1 CPU, 1024 MB, 10 GB), and that default is checked too. That is why a cap below the default is refused: it would refuse every create that leaves the size out. A refused create gets `403 create_policy_denied` naming the rule. Resizes are checked too; a new policy never changes a sandbox that already runs. See [Limit what users can create](https://github.com/aerol-ai/microvm/blob/v0.7.14/docs/src/content/docs/enterprise/create-policy.mdx) in AerolVM's documentation.
 
 ## Lifecycle timers
 

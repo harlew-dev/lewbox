@@ -17,7 +17,7 @@ Lewbox runs privileged steps one at a time through `sudo`, and prints each one b
 AerolVM's installer owns what it installs:
 
 - binaries `sandboxd`, `toolboxd` and `aerolvm` in `/usr/local/bin`;
-- `sandboxd.service`, `sandboxd-healthcheck.timer`, the egress gateway, and Caddy;
+- `sandboxd.service`, `sandboxd-healthcheck.timer`, the egress gateway, and Caddy (a v0.7.14 install puts its admin API on the unix socket `/run/aerolvm-caddy/admin.sock`; a node moved there by [`lewbox cluster upgrade`](../operations/update.md#update-every-node-of-a-cluster) keeps `localhost:2019`);
 - settings in `/etc/sandboxd/` (`sandboxd.env` holds secrets and is root-only; `node.json` holds the rest);
 - logs: `journalctl -u sandboxd`.
 

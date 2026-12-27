@@ -55,6 +55,9 @@ lewbox cluster upgrade eu-west --version vX.Y.Z --allow-downtime --yes
 
 `cluster upgrade` uses AerolVM's own rolling upgrade: it fetches the plan, shows it, and after you confirm it starts one node at a time. Running sandboxes keep running; each node's API is down for a few seconds. Lewbox's files (`/etc/sandboxd/lewbox.env`, the create policy and the systemd drop-in) are left in place.
 
+> [!NOTE]
+> AerolVM v0.7.14 moves Caddy's admin API from `localhost:2019` to a unix socket, `/run/aerolvm-caddy/admin.sock`. New installs and `lewbox update --aerolvm` on a one-node cluster use the socket; a machine installed with `--mode local` runs no Caddy. `lewbox cluster upgrade` leaves each node's admin API on `localhost:2019`, which keeps working; AerolVM's advisory says that listener was not reachable through the hole v0.7.14 closes.
+
 The default version is the AerolVM release this Lewbox release was tested with. Another release tag works, with an "untested" warning. `latest` is not accepted. Before sending anything to the cluster, Lewbox reads the release's `checksums.txt` and `release.json` and checks `release.json` against its checksum; the nodes then check every file against those hashes before installing it. Releases are read from `LEWBOX_AEROLVM_RELEASE_URL` (default: AerolVM's GitHub releases); the tested version's `checksums.txt` is pinned in the binary, so a mirror cannot substitute its own hashes for it. Any other version is trusted because it comes over HTTPS, so a mirror on another machine must use `https://`.
 
 > [!NOTE]
@@ -72,12 +75,14 @@ The default version is the AerolVM release this Lewbox release was tested with. 
 
 The plan shows the node order, the version skew, one-way migrations and warnings. Lewbox refuses when the jump is not allowed, when a node is newer than the target, or when the plan cannot be read. With one or two Raft voters the cluster has no majority while a server restarts, so AerolVM asks for `--allow-downtime`; without it the error says so.
 
-A release can name the oldest version it upgrades from (`upgrade_from_min` in the plan's skew). AerolVM v0.7.11 needs v0.7.8 or later, so a cluster still on v0.7.7 or older, as earlier Lewbox releases installed, is refused with `node-1 runs v0.7.7, but v0.7.11 needs v0.7.8 or later`. Upgrade it in two steps: first to v0.7.8, the only release that accepts v0.7.7 and that v0.7.11 accepts (Lewbox warns that it is untested), then, once that rollout is done, to the default:
+A release can name the oldest version it upgrades from (`upgrade_from_min` in the plan's skew). AerolVM v0.7.14 needs v0.7.8 or later, so a cluster still on v0.7.7 or older, as earlier Lewbox releases installed, is refused with `node-1 runs v0.7.7, but v0.7.14 needs v0.7.8 or later`. Upgrade it in two steps: first to v0.7.8, the only release that accepts v0.7.7 and that v0.7.14 accepts (Lewbox warns that it is untested), then, once that rollout is done, to the default:
 
 ```bash
 lewbox cluster upgrade eu-west --version v0.7.8 --allow-downtime --yes   # v0.7.9 or later refuse v0.7.7
 lewbox cluster upgrade eu-west --allow-downtime --yes
 ```
+
+A cluster on v0.7.8 or later upgrades straight to v0.7.14 in one step.
 
 The cluster's page in the admin dashboard plans and starts the same rollout, with an **Upgrade cluster** dialog and a live section on each node's progress, plus stop, resume, roll back and finalize.
 

@@ -204,6 +204,10 @@ AerolVM v0.7.11 (upstream `aerol-ai/microvm` PR #1855, issue #1498) changed `GET
 
 Lewbox asks one v0.7.11-or-later node (trying the next if it fails) and reads every page when any alive member Lewbox mirrored reports v0.7.11 or later. Those rows have `node: null`, and a partial page or no such node answering puts the **region slug** in `partial_nodes`. Delete goes through one such node and is verified with the cluster list. Regions whose alive members are all older, or whose versions are unknown, keep the node-by-node fan-out and attribute each row to the node that listed it.
 
+### 4.5 v0.7.12 to v0.7.14
+
+No Lewbox code change was needed for v0.7.12 to v0.7.14. v0.7.14 moves Caddy's admin API from `localhost:2019` to the unix socket `/run/aerolvm-caddy/admin.sock`; new installs and `lewbox update --aerolvm` on a one-node cluster use the socket (local mode runs no Caddy), while `lewbox cluster upgrade` leaves each node's admin API on `localhost:2019`, which keeps working and which AerolVM's advisory says was not reachable through the hole v0.7.14 closes. From v0.7.13, `DELETE /v1/cluster/nodes/{id}` answers 409 while sandbox creates are in flight to the node, and 503 (not 404) from a leader that has just started; `lewbox node remove` reports both as unavailable. A create that picks a node just before its cordon spreads, as when `lewbox node remove` drains it, answers 503 with `Retry-After` (`the chosen worker is cordoned`); the AerolVM SDKs retry it. `SB_CLUSTER_RAFT_REQUIRE_ROLE` is off by default, and Lewbox leaves it off.
+
 ---
 
 ## 5. `lewbox node remove`
