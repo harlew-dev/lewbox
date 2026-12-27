@@ -56,6 +56,7 @@ export AEROLVM_VERSION="$INSTALLED_VERSION"
 # published non-prerelease release newer than the installed one. With none,
 # the rolling-upgrade step prints SKIP and the run continues.
 newer() { [[ $1 != "$2" && $(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -n1) == "$1" ]]; }
+at_least() { [[ $1 == "$2" ]] || newer "$1" "$2"; }
 newest_published() {
 	curl -fsSL --max-time 30 "https://api.github.com/repos/aerol-ai/microvm/releases?per_page=100" |
 		jq -r '.[] | select(.draft == false and .prerelease == false) | .tag_name' |
@@ -73,6 +74,50 @@ else
 		echo "warning: could not read AerolVM's releases from GitHub; the rolling-upgrade step will skip" >&2
 	fi
 fi
+
+# AerolVM v0.7.14 hardened two things Lewbox's customers and operators rely on.
+HARDENED_VERSION=v0.7.14
+
+# expect_connection_guard <label> <host port> checks a runner key can't ask a
+# node to drop its credential on the way to another node (GHSA-99jw-gq77-qrp8).
+# The plain call must work first, so the 400 is the guard and not a bad key.
+expect_connection_guard() {
+	local url="http://127.0.0.1:$2/v1/whoami" plain named
+	plain=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $runner" "$url")
+	named=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $runner" -H 'Connection: Authorization, X-Cluster-Forwarded' "$url")
+	[[ $plain == 200 && $named == 400 ]] && pass "$1 refuses a Connection header that names a credential" \
+		|| fail "$1 Connection guard: plain call HTTP $plain (want 200), guarded call HTTP $named (want 400)"
+}
+
+# new_sandbox <json> creates a sandbox through node-2 with the runner key and
+# prints it. AerolVM answers 503 with Retry-After while it settles, such as just
+# after a node restarts and the leader does not see it yet. Wait as told, like
+# the SDKs do, and say so; any other answer fails with its text.
+new_sandbox() {
+	local headers="$HERE/.cache/create-headers.txt" out code wait
+	for _ in $(seq 8); do
+		out=$(curl -sS -D "$headers" -w '\n%{http_code}' -X POST -H "Authorization: Bearer $runner" -H 'Content-Type: application/json' \
+			http://127.0.0.1:21202/v1/sandboxes -d "$1")
+		code=${out##*$'\n'} out=${out%$'\n'*}
+		[[ $code == 2* ]] && { printf '%s\n' "$out"; return 0; }
+		wait=$(awk 'tolower($1) == "retry-after:" { print $2 + 0 }' "$headers")
+		[[ $code == 503 && -n $wait ]] && ((wait >= 1 && wait <= 10)) || break
+		echo "create answered 503, retrying in ${wait}s: $out" >&2
+		sleep "$wait"
+	done
+	fail "create sandbox: HTTP $code: $out" >&2
+}
+
+# expect_caddy_admin <node> <socket|tcp> checks where Caddy's admin API is, in
+# sandboxd's settings and on the machine.
+expect_caddy_admin() {
+	local url=http://127.0.0.1:2019 where=tcp
+	[[ $2 == socket ]] && url=unix:///run/aerolvm-caddy/admin.sock
+	compose exec -T "$1" sh -c 'ss -ltnH "sport = :2019" | grep -q .' || where=none
+	if [[ $where == none ]] && compose exec -T "$1" test -S /run/aerolvm-caddy/admin.sock; then where=socket; fi
+	compose exec -T "$1" grep -qx "SB_CADDY_ADMIN_URL=$url" /etc/sandboxd/sandboxd.env && [[ $where == "$2" ]] \
+		&& pass "$1: Caddy's admin API is on the $2" || fail "$1: Caddy's admin API is on $where, want $2"
+}
 
 # --- bring it up -----------------------------------------------------------
 if ! $REUSE; then
@@ -140,7 +185,7 @@ runner=$(compose exec -T node-1 curl -fsS -X POST -H "Authorization: Bearer $pat
 for i in $(seq 30); do [[ $(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $runner" http://127.0.0.1:21202/v1/whoami) == 200 ]] && break; sleep 1; done
 ids=()
 for i in 1 2 3; do
-	s=$(curl -fsS -X POST -H "Authorization: Bearer $runner" -H 'Content-Type: application/json' http://127.0.0.1:21202/v1/sandboxes -d "{\"name\":\"e2e-$i\",\"image\":\"alpine:3.20\",\"runtime\":\"$RUNTIME\"}")
+	s=$(new_sandbox "{\"name\":\"e2e-$i\",\"image\":\"alpine:3.20\",\"runtime\":\"$RUNTIME\"}")
 	expect "sandbox e2e-$i started" '.status == "started"' "$s"
 	ids+=("$(jq -r .id <<<"$s")")
 done
@@ -163,12 +208,20 @@ if [[ $RUNTIME == firecracker ]]; then
 	[[ $code == 403 ]] && grep -q create_policy_denied "$denied" && pass "a docker create is refused with 403 create_policy_denied" \
 		|| { cat "$denied" >&2; echo; fail "docker create: HTTP $code"; }
 	# A create that names the allowed runtime still works under the policy.
-	s=$(curl -fsS -X POST -H "Authorization: Bearer $runner" -H 'Content-Type: application/json' \
-		http://127.0.0.1:21202/v1/sandboxes -d '{"name":"e2e-policy-fc","image":"alpine:3.20","runtime":"firecracker"}')
+	s=$(new_sandbox '{"name":"e2e-policy-fc","image":"alpine:3.20","runtime":"firecracker"}')
 	expect "a firecracker create is allowed" '.status == "started"' "$s"
 	id=$(jq -r .id <<<"$s"); curl -fsS -o /dev/null -X DELETE -H "Authorization: Bearer $runner" "http://127.0.0.1:21201/v1/sandboxes/$id" || true
 else
 	pass "a docker cluster: the policy allows docker, as the creates above show"
+fi
+
+step "AerolVM's v0.7.14 hardening is on"
+if at_least "$INSTALLED_VERSION" "$HARDENED_VERSION"; then
+	expect_connection_guard node-1 21201
+	expect_connection_guard node-2 21202
+	for n in node-1 node-2; do expect_caddy_admin "$n" socket; done
+else
+	skip "$INSTALLED_VERSION is older than $HARDENED_VERSION"
 fi
 
 step "sandboxes can't reach private networks, even when their own policy allows it"
@@ -184,15 +237,13 @@ exec_in() {
 		-d "{\"command\":\"timeout 15 wget -q -O /dev/null $2\"}" | jq -r .exit_code
 }
 ids=()
-s=$(curl -fsS -X POST -H "Authorization: Bearer $runner" -H 'Content-Type: application/json' http://127.0.0.1:21202/v1/sandboxes \
-	-d "{\"name\":\"e2e-egress-open\",\"image\":\"alpine:3.20\",\"runtime\":\"$RUNTIME\"}")
+s=$(new_sandbox "{\"name\":\"e2e-egress-open\",\"image\":\"alpine:3.20\",\"runtime\":\"$RUNTIME\"}")
 expect "sandbox with no egress policy started" '.status == "started"' "$s"
 open_id=$(jq -r .id <<<"$s"); ids+=("$open_id")
 [[ $(exec_in "$open_id" http://example.com) == 0 ]] && pass "the internet, and DNS, still work" || fail "a sandbox lost the internet or DNS"
 code=$(exec_in "$open_id" "$private_url")
 [[ -n $code && $code != 0 && $code != null ]] && pass "a private address is blocked" || fail "a sandbox reached $private_url (exit $code)"
-s=$(curl -fsS -X POST -H "Authorization: Bearer $runner" -H 'Content-Type: application/json' http://127.0.0.1:21202/v1/sandboxes \
-	-d "{\"name\":\"e2e-egress-optin\",\"image\":\"alpine:3.20\",\"runtime\":\"$RUNTIME\",\"network_allow_out\":[\"172.30.0.0/24\",\"example.com\"]}")
+s=$(new_sandbox "{\"name\":\"e2e-egress-optin\",\"image\":\"alpine:3.20\",\"runtime\":\"$RUNTIME\",\"network_allow_out\":[\"172.30.0.0/24\",\"example.com\"]}")
 expect "sandbox whose policy allows the private network started" '.status == "started"' "$s"
 optin_id=$(jq -r .id <<<"$s"); ids+=("$optin_id")
 code=$(exec_in "$optin_id" "$private_url")
@@ -219,14 +270,13 @@ c=$(lb node-1 cluster check "$CLUSTER" --json)
 expect "cluster still ready behind the firewall" '.status == "ready"' "$c"
 ids=()
 for i in 1 2; do
-	s=$(curl -fsS -X POST -H "Authorization: Bearer $runner" -H 'Content-Type: application/json' http://127.0.0.1:21202/v1/sandboxes -d "{\"name\":\"e2e-fw-$i\",\"image\":\"alpine:3.20\",\"runtime\":\"$RUNTIME\"}")
+	s=$(new_sandbox "{\"name\":\"e2e-fw-$i\",\"image\":\"alpine:3.20\",\"runtime\":\"$RUNTIME\"}")
 	expect "sandbox e2e-fw-$i started through node-2" '.status == "started"' "$s"
 	ids+=("$(jq -r .id <<<"$s")")
 done
 # A sandbox with an egress allowlist goes through AerolVM's egress proxy and
 # DNS on the host, which ufw's default-deny would drop without Lewbox's rules.
-s=$(curl -fsS -X POST -H "Authorization: Bearer $runner" -H 'Content-Type: application/json' http://127.0.0.1:21202/v1/sandboxes \
-	-d "{\"name\":\"e2e-fw-egress\",\"image\":\"alpine:3.20\",\"runtime\":\"$RUNTIME\",\"network_allow_out\":[\"example.com\"]}")
+s=$(new_sandbox "{\"name\":\"e2e-fw-egress\",\"image\":\"alpine:3.20\",\"runtime\":\"$RUNTIME\",\"network_allow_out\":[\"example.com\"]}")
 expect "egress-restricted sandbox started" '.status == "started"' "$s"
 id=$(jq -r .id <<<"$s"); ids+=("$id")
 # Through AerolVM's toolbox, so it works for containers and VMs alike.
@@ -293,8 +343,7 @@ if [[ -z $UPGRADE_VERSION ]]; then
 	skip "no published AerolVM release newer than $INSTALLED_VERSION"
 else
 # One sandbox stays running across both node restarts.
-s=$(curl -fsS -X POST -H "Authorization: Bearer $runner" -H 'Content-Type: application/json' \
-	http://127.0.0.1:21202/v1/sandboxes -d "{\"name\":\"e2e-upgrade\",\"image\":\"alpine:3.20\",\"runtime\":\"$RUNTIME\"}")
+s=$(new_sandbox "{\"name\":\"e2e-upgrade\",\"image\":\"alpine:3.20\",\"runtime\":\"$RUNTIME\"}")
 expect "sandbox e2e-upgrade started before the upgrade" '.status == "started"' "$s"
 up_id=$(jq -r .id <<<"$s")
 
@@ -329,6 +378,14 @@ for n in node-1 node-2; do
 	compose exec -T "$n" grep -Fqx "runtimes: [$RUNTIME]" /etc/sandboxd/lewbox-create-policy.yaml && pass "$n create policy still in place" || fail "$n create policy after upgrade"
 	compose exec -T "$n" test -f /etc/systemd/system/sandboxd.service.d/lewbox.conf && pass "$n drop-in still in place" || fail "$n drop-in after upgrade"
 done
+# A rolling upgrade brings the request guard, but keeps Caddy's admin API where
+# it was: only a full installer run moves it (docs/platform/operations/update.md).
+if at_least "$UPGRADE_VERSION" "$HARDENED_VERSION"; then
+	expect_connection_guard node-1 21201
+	expect_connection_guard node-2 21202
+	at_least "$INSTALLED_VERSION" "$HARDENED_VERSION" && admin=socket || admin=tcp
+	for n in node-1 node-2; do expect_caddy_admin "$n" "$admin"; done
+fi
 # A token write needs the leader. Try each node's own PAT until one answers.
 created=""
 for n in node-1 node-2; do
@@ -418,6 +475,21 @@ for i in $(seq 10); do
 done
 [[ $code == 201 ]] && pass "node-1 accepts writes after the removal" || fail "token write after the removal: HTTP $code"
 if lb node-1 node remove node-1 --yes >/dev/null 2>&1; then fail "removed the last node"; else pass "the last node can't be removed"; fi
+
+step "update --aerolvm moves what is now a one-node cluster to $PINNED_AEROLVM_VERSION"
+if [[ $INSTALLED_VERSION == "$PINNED_AEROLVM_VERSION" ]]; then
+	skip "the cluster was installed at $PINNED_AEROLVM_VERSION"
+else
+	# --aerolvm-only is the half of `update --aerolvm` that the new binary runs.
+	lb node-1 update --aerolvm-only --json >"$HERE/.cache/update-node-1.json" 2>"$HERE/.cache/update-node-1.log" \
+		|| { tail -20 "$HERE/.cache/update-node-1.log"; fail "update --aerolvm on node-1"; }
+	c=$(lb node-1 cluster check "$CLUSTER" --json)
+	expect "the cluster is ready on $PINNED_AEROLVM_VERSION" ".status == \"ready\" and .version == \"$PINNED_AEROLVM_VERSION\"" "$c"
+	if at_least "$PINNED_AEROLVM_VERSION" "$HARDENED_VERSION"; then
+		expect_connection_guard node-1 21201
+		expect_caddy_admin node-1 socket
+	fi
+fi
 
 step "one machine (node-3): local-mode AerolVM v0.6.13 and a dashboard, then update --aerolvm to $PINNED_AEROLVM_VERSION"
 # Started now, not with the others, so `dev.sh cluster` didn't join it to $CLUSTER.

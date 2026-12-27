@@ -91,6 +91,17 @@ org_is() { org_of "$1" | jq -e "$2"; }
 is_status() { test "$(status_of "$1" "$2")" = "$3"; }
 create_is() { test "$(create_code "$1")" = "$2"; }
 create_ok() { create_code "$1" >/dev/null; jq -e '.status == "started"' "$JAR/created" >/dev/null; }
+# create_after_cordon <who>: from AerolVM v0.7.13 a create that picks a node just
+# before its cordon spreads is refused with a 503 to retry, as the SDKs do. Only
+# that refusal is retried.
+create_after_cordon() {
+	for _ in $(seq 15); do
+		create_ok "$1" && return 0
+		jq -e '.error | contains("the chosen worker is cordoned")' "$JAR/created" >/dev/null || return 1
+		sleep 1
+	done
+	return 1
+}
 whoami_is() { test "$(avm "$1" GET /v1/whoami -o /dev/null -w '%{http_code}')" = "$2"; }
 
 step "the operator opens sign-up on a plan of 2 sandboxes"
@@ -206,7 +217,7 @@ if [[ -n ${LEWBOX_DEV_CLUSTER_ADMIN_TOKEN:-} && -n ${LEWBOX_DEV_NON_ADMIN_URL:-}
 	[[ -n $admin_node && -n $nonadmin_node ]] || fail "could not identify the admin and non-admin nodes"
 	cb POST "/v1/cluster/nodes/$admin_node/cordon" >/dev/null || fail "could not cordon $admin_node"
 	CORDONED=$admin_node
-	create_ok a && pass "a dedicated sandbox started while $admin_node was cordoned" || { cat "$JAR/created" >&2; fail "create on the non-admin node"; }
+	create_after_cordon a && pass "a dedicated sandbox started while $admin_node was cordoned" || { cat "$JAR/created" >&2; fail "create on the non-admin node"; }
 	SNAP_ID=$(jq -r .id "$JAR/created")
 	placement=$(cb GET "/v1/cluster/sandbox-index?limit=5000" | jq -r --arg id "$SNAP_ID" '.placements[] | select(.sandbox_id == $id) | .owner_node_id')
 	[[ $placement == "$nonadmin_node" ]] && pass "it runs on ${LEWBOX_DEV_NON_ADMIN_NODE:-the non-admin node}" \
