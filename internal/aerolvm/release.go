@@ -22,11 +22,11 @@ import (
 const (
 	// PinnedVersion is the AerolVM version this Lewbox release was tested
 	// with. It is the default target of a cluster upgrade.
-	PinnedVersion = "v0.7.11"
+	PinnedVersion = "v0.7.14"
 	// PinnedChecksumsSHA256 is the SHA-256 of PinnedVersion's checksums.txt.
 	// A mirror is held to it, so a mirror cannot substitute its own hashes
 	// for the release Lewbox was tested with.
-	PinnedChecksumsSHA256 = "9e9f14118346cf6ea24f545c3678ce5521b71e51166a4575c63c747cce26d2a2"
+	PinnedChecksumsSHA256 = "28d43e84781294c716736b3f1e91c3b1f77b3744511139be7310c89909170727"
 	// DefaultReleaseURL is where AerolVM publishes each release. A file is
 	// at <base>/<version>/<name>.
 	DefaultReleaseURL = "https://github.com/aerol-ai/microvm/releases/download"

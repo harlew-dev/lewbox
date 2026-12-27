@@ -23,7 +23,7 @@ const (
 	// PinnedVersion is the AerolVM version this Lewbox release was tested with.
 	PinnedVersion = aerolvm.PinnedVersion
 	// PinnedInstallSHA256 is the checksum of that release's install.sh.
-	PinnedInstallSHA256 = "2ed7997e46ddf0badbdadabc32abdabe26d786815ee9375ec00a31a14abdfdda"
+	PinnedInstallSHA256 = "b2426ad9de10cd7b1a13d176ca25a49eb0bd1dc6d84fad89db1974531561e54b"
 	// ReleaseBaseURL is where AerolVM publishes its installer and binaries.
 	ReleaseBaseURL = "https://github.com/aerol-ai/microvm/releases"
 	// installTimeout bounds one installer download.

@@ -388,7 +388,7 @@ The API lives only under `/v0`. `GET /` (and any other page route) serves the da
   "block_private_egress": true,
   "admin_token_last4": "9f3a",
   "status": "ready",
-  "version": "v0.7.11",
+  "version": "v0.7.14",
   "nodes": 2,
   "checked_at": "2026-11-11T15:23:01.2Z",
   "created_at": "2026-11-11T15:22:35.8Z"
@@ -409,7 +409,7 @@ The API lives only under `/v0`. `GET /` (and any other page route) serves the da
   "cluster_id": "01a1cb34-29a5-74c3-9691-5394d021b0f2",
   "cluster": "eu-west",
   "role": "mixed",
-  "version": "v0.7.11",
+  "version": "v0.7.14",
   "alive": true,
   "last_seen_at": "2026-11-11T15:22:51.1Z",
   "created_at": "2026-11-11T15:22:51.1Z",
